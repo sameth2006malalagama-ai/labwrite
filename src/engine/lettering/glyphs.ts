@@ -531,14 +531,21 @@ export function getScaledGlyphSvgPath(
 }
 
 /**
- * Width ratio relative to nominal letterWidthMm.
- * - A–Z, 0–9, and '/' use 1.0 (exact 8 mm, 4 mm, or 3 mm per Pages 6–8).
+ * Width ratio relative to nominal letterWidthMm (maximum/nominal width, e.g. 8 mm, 4 mm, 3 mm).
+ * - Narrow single-stroke glyphs ('I', '1') use proportional widths so words like "ANALYSIS"
+ *   maintain a clean ~1 mm visual gap instead of an oversized empty box around 'I'.
  * - '.' uses 0.08 so initials like K.G.D.I.H. have 1 mm + dot + 1 mm (~2 mm total) per Page 8.
  */
 export function getGlyphWidthRatio(char: string): number {
   const upper = char.toUpperCase();
   if (upper === '.') {
     return 0.08;
+  }
+  if (upper === 'I') {
+    return 0.15;
+  }
+  if (upper === '1') {
+    return 0.55;
   }
   if (upper === ',' || upper === ':' || upper === ';' || upper === '!' || upper === "'") {
     return 0.25;

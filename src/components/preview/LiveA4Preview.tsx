@@ -199,7 +199,7 @@ export const LiveA4Preview: React.FC<LiveA4PreviewProps> = ({
               Print Grey:
             </span>
             <div className="inline-flex bg-slate-100 rounded-lg p-0.5 flex-1">
-              {(['faint', 'normal', 'dark'] as GuideVisibilityMode[]).map((mode) => {
+              {(['faint', 'normal', 'dark', 'solid'] as GuideVisibilityMode[]).map((mode) => {
                 const p = GREY_GUIDE_PALETTES[mode];
                 const active = visibilityMode === mode;
                 return (

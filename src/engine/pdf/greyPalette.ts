@@ -1,6 +1,6 @@
 import { rgb } from 'pdf-lib';
 
-export type GuideVisibilityMode = 'faint' | 'normal' | 'dark';
+export type GuideVisibilityMode = 'faint' | 'normal' | 'dark' | 'solid';
 
 export interface GreyGuidePalette {
   mode: GuideVisibilityMode;
@@ -106,6 +106,19 @@ export const GREY_GUIDE_PALETTES: Record<GuideVisibilityMode, GreyGuidePalette> 
       secondary: 0.24,
       minor: 0.16,
       annotation: 0.32,
+    }
+  ),
+  solid: createPalette(
+    'solid',
+    'Solid (100% Black)',
+    100,
+    'Full-contrast black (100%) for crisp, ready-to-read printed headings and topics.',
+    {
+      border: 0.95,
+      primary: 0.92,
+      secondary: 0.35,
+      minor: 0.20,
+      annotation: 0.65,
     }
   ),
 };

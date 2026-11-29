@@ -52,6 +52,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [activeTab, setActiveTab] = useState<'checker' | 'export'>('export');
   const [scope, setScope] = useState<ExportScope>('full');
   const [showReferencePrompts, setShowReferencePrompts] = useState<boolean>(true);
+  const [includeTypedTopics, setIncludeTypedTopics] = useState<boolean>(false);
   const [practiceOutlines, setPracticeOutlines] = useState<boolean>(true);
   const [selectedIds, setSelectedIds] = useState<string[]>(() =>
     report.sections.map((s) => s.id)
@@ -85,6 +86,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           selectedSectionIds: selectedIds,
           showAnnotations,
           showReferencePrompts,
+          includeTypedTopics,
         });
         if (cancelled) return;
         const blob = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
@@ -116,6 +118,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     selectedIds,
     showAnnotations,
     showReferencePrompts,
+    includeTypedTopics,
   ]);
 
   const triggerDownload = (bytes: Uint8Array, filename: string) => {
@@ -141,6 +144,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           selectedSectionIds: selectedIds,
           showAnnotations,
           showReferencePrompts,
+          includeTypedTopics,
         });
       } finally {
         setGenerating(false);
@@ -242,8 +246,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                       Zero-Fill Vector
                     </span>
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(['faint', 'normal', 'dark'] as GuideVisibilityMode[]).map((mode) => {
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {(['faint', 'normal', 'dark', 'solid'] as GuideVisibilityMode[]).map((mode) => {
                       const p = GREY_GUIDE_PALETTES[mode];
                       const active = visibilityMode === mode;
                       return (
@@ -267,7 +271,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                             </span>
                           </div>
                           <div className="text-[10px] font-mono text-slate-500 mt-0.5">
-                            ~{p.blackPercent}% black
+                            {p.blackPercent}% black
                           </div>
                         </button>
                       );
@@ -352,11 +356,26 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   </div>
                 )}
 
-                {/* Construction Annotation Options */}
-                <div className="p-3 rounded-lg border border-slate-200 bg-white space-y-2 text-xs">
+                {/* Construction Annotation & Typed Topics Options */}
+                <div className="p-3 rounded-lg border border-slate-200 bg-white space-y-2.5 text-xs">
                   <div className="font-bold text-slate-700 text-[11px] uppercase tracking-wider">
                     Guide Detail Options
                   </div>
+                  <label className="flex items-start gap-2 cursor-pointer text-navy-900 font-medium">
+                    <input
+                      type="checkbox"
+                      checked={includeTypedTopics}
+                      onChange={(e) => setIncludeTypedTopics(e.target.checked)}
+                      className="mt-0.5 rounded border-slate-300 text-navy-900"
+                    />
+                    <span>
+                      Include typed topics & headings in PDF{' '}
+                      <span className="block text-[10.5px] font-normal text-slate-500">
+                        Prints your front-page title, student details & section headings in custom
+                        SVG technical lettering using the selected Print Visibility colour above.
+                      </span>
+                    </span>
+                  </label>
                   <label className="flex items-start gap-2 cursor-pointer text-slate-700">
                     <input
                       type="checkbox"

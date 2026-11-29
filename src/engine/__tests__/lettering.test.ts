@@ -82,6 +82,22 @@ describe('Page 9 Technical Lettering & Page 16–17 Front-Page Geometry', () => 
     expect(layout.lines[0].underline?.y1).toBeCloseTo(111, 5);
   });
 
+  it('uses proportional narrow width for "I" (up to 8 mm max) so ANALYSIS has clean ~1 mm letter spacing', () => {
+    // 7 wide letters * 8 mm = 56 mm + 'I' (0.15 * 8 = 1.2 mm) + 7 gaps * 1 mm = 64.2 mm
+    expect(measureWordMm('ANALYSIS', FRONT_PAGE_TITLE_STYLE)).toBeCloseTo(64.2, 5);
+    const layout = computeLetteringLayout({
+      text: 'ANALYSIS',
+      xMm: 105,
+      yTopMm: 100,
+      maxWidthMm: 170,
+      align: 'center',
+      style: FRONT_PAGE_TITLE_STYLE,
+    });
+    const glyphI = layout.lines[0].glyphs[6];
+    expect(glyphI.char).toBe('I');
+    expect(glyphI.widthMm).toBeCloseTo(1.2, 5);
+  });
+
   it('enforces Student Name (5x4 mm, 4 mm word gap) and Details (4x3 mm, 3 mm word gap, 4 mm line gap)', () => {
     expect(FRONT_PAGE_NAME_STYLE.letterHeightMm).toBe(5);
     expect(FRONT_PAGE_NAME_STYLE.letterWidthMm).toBe(4);

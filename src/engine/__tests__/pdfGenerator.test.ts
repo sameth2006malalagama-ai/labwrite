@@ -100,4 +100,24 @@ describe('Light-Grey Handwritten A4 Guide PDF Generator (pdf-lib)', () => {
       expect(guidesOnly.byteLength).toBeLessThan(withOutlines.byteLength);
     }
   });
+
+  it('prints typed topics & headings in the selected colour when includeTypedTopics is true', async () => {
+    const report = buildReport();
+    const blankGuide = await generateLabReportPdf(report, {
+      scope: 'full',
+      visibilityMode: 'normal',
+      includeTypedTopics: false,
+    });
+    for (const mode of ['faint', 'normal', 'dark', 'solid'] as const) {
+      const withTopics = await generateLabReportPdf(report, {
+        scope: 'full',
+        visibilityMode: mode,
+        includeTypedTopics: true,
+      });
+      const loaded = await PDFDocument.load(withTopics);
+      expect(loaded.getPageCount()).toBeGreaterThanOrEqual(9);
+      // Typed vector lettering strokes increase the PDF stream size over blank-only guides
+      expect(withTopics.byteLength).toBeGreaterThan(blankGuide.byteLength);
+    }
+  });
 });

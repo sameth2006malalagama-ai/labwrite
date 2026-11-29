@@ -260,6 +260,7 @@ function renderFrontPageHandwritingGuide(
   fonts: { regular: PDFFont; bold: PDFFont; italic: PDFFont },
   palette: GreyGuidePalette,
   showAnnotations: boolean,
+  includeTypedTopics: boolean,
   section?: ReportSection
 ) {
   const page = doc.addPage([A4_WIDTH_PT, A4_HEIGHT_PT]);
@@ -353,16 +354,18 @@ function renderFrontPageHandwritingGuide(
   titleLines.forEach((line) => {
     const bandW = Math.max(40, line.widthMm);
     const bandX = geom.border.x + (geom.border.width - bandW) / 2;
-    drawLetteringGuideBand(page, palette, {
-      xMm: bandX,
-      yTopMm: line.yTopMm,
-      widthMm: bandW,
-      heightMm: FRONT_PAGE_TITLE_STYLE.letterHeightMm,
-      charWidthMm: FRONT_PAGE_TITLE_STYLE.letterWidthMm,
-      charGapMm: FRONT_PAGE_TITLE_STYLE.letterSpacingMm,
-      underlineOffsetMm: FRONT_PAGE_TITLE_STYLE.underlineOffsetMm,
-      showTicks: showAnnotations,
-    });
+    if (!includeTypedTopics || showAnnotations) {
+      drawLetteringGuideBand(page, palette, {
+        xMm: bandX,
+        yTopMm: line.yTopMm,
+        widthMm: bandW,
+        heightMm: FRONT_PAGE_TITLE_STYLE.letterHeightMm,
+        charWidthMm: FRONT_PAGE_TITLE_STYLE.letterWidthMm,
+        charGapMm: FRONT_PAGE_TITLE_STYLE.letterSpacingMm,
+        underlineOffsetMm: FRONT_PAGE_TITLE_STYLE.underlineOffsetMm,
+        showTicks: showAnnotations,
+      });
+    }
 
     if (showAnnotations) {
       page.drawText('10mm', {
@@ -375,7 +378,11 @@ function renderFrontPageHandwritingGuide(
     }
   });
 
-  // 4. Essential Student Information Placement Guides (lower-right, zero pre-filled info)
+  if (includeTypedTopics) {
+    drawVectorLettering(page, geom.titleLayout, palette.borderLum);
+  }
+
+  // 4. Student Information Area (blank guides by default, or typed lettering when includeTypedTopics is enabled)
   const studentSlotLabels = [
     'Name (5x4mm)',
     'Reg. No (4x3mm)',
@@ -393,16 +400,22 @@ function renderFrontPageHandwritingGuide(
       Math.min(geom.border.x + geom.border.width - 8 - first.xMm, first.widthMm + 6)
     );
 
-    drawLetteringGuideBand(page, palette, {
-      xMm: first.xMm,
-      yTopMm: first.yTopMm,
-      widthMm: bandW,
-      heightMm: style.letterHeightMm,
-      charWidthMm: style.letterWidthMm,
-      charGapMm: style.letterSpacingMm,
-      underlineOffsetMm: style.underlineOffsetMm,
-      showTicks: showAnnotations,
-    });
+    if (!includeTypedTopics || showAnnotations) {
+      drawLetteringGuideBand(page, palette, {
+        xMm: first.xMm,
+        yTopMm: first.yTopMm,
+        widthMm: bandW,
+        heightMm: style.letterHeightMm,
+        charWidthMm: style.letterWidthMm,
+        charGapMm: style.letterSpacingMm,
+        underlineOffsetMm: style.underlineOffsetMm,
+        showTicks: showAnnotations,
+      });
+    }
+
+    if (includeTypedTopics) {
+      drawVectorLettering(page, block, palette.borderLum);
+    }
 
     if (showAnnotations) {
       const lbl = studentSlotLabels[idx] ?? '';
@@ -428,6 +441,7 @@ class LightGreySheetBuilder {
   palette: GreyGuidePalette;
   showAnnotations: boolean;
   showPrompts: boolean;
+  includeTypedTopics: boolean;
   pageNumber = 0;
 
   constructor(
@@ -435,13 +449,15 @@ class LightGreySheetBuilder {
     fonts: { regular: PDFFont; bold: PDFFont; italic: PDFFont },
     palette: GreyGuidePalette,
     showAnnotations: boolean,
-    showPrompts: boolean
+    showPrompts: boolean,
+    includeTypedTopics: boolean
   ) {
     this.doc = doc;
     this.fonts = fonts;
     this.palette = palette;
     this.showAnnotations = showAnnotations;
     this.showPrompts = showPrompts;
+    this.includeTypedTopics = includeTypedTopics;
   }
 
   newSheet(sectionHeading?: string): PDFPage {
@@ -501,16 +517,22 @@ class LightGreySheetBuilder {
     });
 
     const bandW = Math.min(CONTENT_WIDTH_MM, Math.max(60, layout.maxWidthMm + 4));
-    drawLetteringGuideBand(this.page, this.palette, {
-      xMm: CONTENT_LEFT_MM,
-      yTopMm: CONTENT_TOP_MM,
-      widthMm: bandW,
-      heightMm: INSIDE_HEADING_STYLE.letterHeightMm,
-      charWidthMm: INSIDE_HEADING_STYLE.letterWidthMm,
-      charGapMm: INSIDE_HEADING_STYLE.letterSpacingMm,
-      underlineOffsetMm: INSIDE_HEADING_STYLE.underlineOffsetMm,
-      showTicks: this.showAnnotations,
-    });
+    if (!this.includeTypedTopics || this.showAnnotations) {
+      drawLetteringGuideBand(this.page, this.palette, {
+        xMm: CONTENT_LEFT_MM,
+        yTopMm: CONTENT_TOP_MM,
+        widthMm: bandW,
+        heightMm: INSIDE_HEADING_STYLE.letterHeightMm,
+        charWidthMm: INSIDE_HEADING_STYLE.letterWidthMm,
+        charGapMm: INSIDE_HEADING_STYLE.letterSpacingMm,
+        underlineOffsetMm: INSIDE_HEADING_STYLE.underlineOffsetMm,
+        showTicks: this.showAnnotations,
+      });
+    }
+
+    if (this.includeTypedTopics) {
+      drawVectorLettering(this.page, layout, this.palette.borderLum);
+    }
 
     if (this.showAnnotations) {
       this.page.drawText(
@@ -1009,6 +1031,7 @@ export async function generateLabReportPdf(
   const palette = GREY_GUIDE_PALETTES[visibilityMode];
   const showAnnotations = options?.showAnnotations ?? true;
   const showPrompts = options?.showReferencePrompts ?? true;
+  const includeTypedTopics = options?.includeTypedTopics ?? false;
 
   const doc = await PDFDocument.create();
   doc.setTitle(
@@ -1025,11 +1048,26 @@ export async function generateLabReportPdf(
 
   if (scope === 'front-page') {
     const fp = report.sections.find((s) => s.type === 'front-page');
-    renderFrontPageHandwritingGuide(doc, report, fonts, palette, showAnnotations, fp);
+    renderFrontPageHandwritingGuide(
+      doc,
+      report,
+      fonts,
+      palette,
+      showAnnotations,
+      includeTypedTopics,
+      fp
+    );
     return doc.save();
   }
 
-  const builder = new LightGreySheetBuilder(doc, fonts, palette, showAnnotations, showPrompts);
+  const builder = new LightGreySheetBuilder(
+    doc,
+    fonts,
+    palette,
+    showAnnotations,
+    showPrompts,
+    includeTypedTopics
+  );
 
   if (scope === 'graphs-only') {
     const graphSec = report.sections.find((s) => s.type === 'graphs');
@@ -1062,14 +1100,29 @@ export async function generateLabReportPdf(
   }
 
   if (sectionsToExport.length === 0) {
-    renderFrontPageHandwritingGuide(doc, report, fonts, palette, showAnnotations);
+    renderFrontPageHandwritingGuide(
+      doc,
+      report,
+      fonts,
+      palette,
+      showAnnotations,
+      includeTypedTopics
+    );
     return doc.save();
   }
 
   for (const section of sectionsToExport) {
     switch (section.type) {
       case 'front-page':
-        renderFrontPageHandwritingGuide(doc, report, fonts, palette, showAnnotations, section);
+        renderFrontPageHandwritingGuide(
+          doc,
+          report,
+          fonts,
+          palette,
+          showAnnotations,
+          includeTypedTopics,
+          section
+        );
         break;
 
       case 'observation-sheet': {

@@ -144,6 +144,7 @@ export const TechnicalLetteringStudio: React.FC<TechnicalLetteringStudioProps> =
               <option value="faint">Faint (~10% Black)</option>
               <option value="normal">Normal (~20% Black)</option>
               <option value="dark">Dark (~30% Black)</option>
+              <option value="solid">Solid (100% Black)</option>
             </select>
             <button
               type="button"

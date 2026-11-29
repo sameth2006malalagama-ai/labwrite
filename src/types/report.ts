@@ -242,7 +242,7 @@ export interface QualityCheckItem {
 }
 
 export type ExportScope = 'full' | 'front-page' | 'selected' | 'graphs-only';
-export type GuideVisibilityMode = 'faint' | 'normal' | 'dark';
+export type GuideVisibilityMode = 'faint' | 'normal' | 'dark' | 'solid';
 
 export interface GuideExportOptions {
   scope: ExportScope;
@@ -250,4 +250,5 @@ export interface GuideExportOptions {
   selectedSectionIds?: string[];
   showAnnotations?: boolean; // Optional construction & dimension annotations (removable while keeping essential layout guides)
   showReferencePrompts?: boolean; // Optional subtle column/axis reference labels
+  includeTypedTopics?: boolean; // Print typed front-page title/details and inside section headings in the selected colour
 }
