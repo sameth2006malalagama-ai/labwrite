@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import { PDFDocument } from 'pdf-lib';
+import {
+  createReportFromTemplate,
+  PLANE_TRUSS_TEMPLATE,
+} from '../../templates/builtInTemplates';
+import {
+  generateLabReportPdf,
+  generateLetteringPracticePdf,
+} from '../pdf/pdfGenerator';
+import { GREY_GUIDE_PALETTES } from '../pdf/greyPalette';
+import { A4_HEIGHT_MM, A4_WIDTH_MM, MM_TO_PT } from '../lettering/layout';
+
+describe('Light-Grey Handwritten A4 Guide PDF Generator (pdf-lib)', () => {
+  const buildReport = () =>
+    createReportFromTemplate({
+      experimentTitle: 'ANALYSIS OF A PLANE TRUSS',
+      labDate: '2026-10-04',
+      studentInfo: {
+        fullName: 'PERERA K.A.S.',
+        registrationNumber: 'E/22/012',
+        groupNumber: 'GROUP A1.1',
+        semester: 'SEMESTER 03',
+      },
+      template: PLANE_TRUSS_TEMPLATE,
+    });
+
+  it('calibrates Faint (~10%), Normal (~20%), and Dark (~30%) black grayscale palettes accurately', () => {
+    expect(1 - GREY_GUIDE_PALETTES.faint.primaryGuideLum).toBeCloseTo(0.1, 5);
+    expect(1 - GREY_GUIDE_PALETTES.normal.primaryGuideLum).toBeCloseTo(0.2, 5);
+    expect(1 - GREY_GUIDE_PALETTES.dark.primaryGuideLum).toBeCloseTo(0.3, 5);
+    // Never dark black: even the darkest border stays <= 35% black (lum >= 0.65)
+    expect(GREY_GUIDE_PALETTES.dark.borderLum).toBeGreaterThanOrEqual(0.65);
+  });
+
+  it('generates exact A4 blank Front-Page Construction Guides across all 3 visibility modes', async () => {
+    const report = buildReport();
+    for (const mode of ['faint', 'normal', 'dark'] as const) {
+      const bytes = await generateLabReportPdf(report, {
+        scope: 'front-page',
+        visibilityMode: mode,
+      });
+      const loaded = await PDFDocument.load(bytes);
+      expect(loaded.getPageCount()).toBe(1);
+      const { width, height } = loaded.getPage(0).getSize();
+      expect(width).toBeCloseTo(A4_WIDTH_MM * MM_TO_PT, 1);
+      expect(height).toBeCloseTo(A4_HEIGHT_MM * MM_TO_PT, 1);
+    }
+  });
+
+  it('supports stripping optional construction annotations while retaining essential layout guides', async () => {
+    const report = buildReport();
+    const withAnnot = await generateLabReportPdf(report, {
+      scope: 'full',
+      visibilityMode: 'faint',
+      showAnnotations: true,
+    });
+    const cleanEssential = await generateLabReportPdf(report, {
+      scope: 'full',
+      visibilityMode: 'faint',
+      showAnnotations: false,
+      showReferencePrompts: false,
+    });
+
+    const docWith = await PDFDocument.load(withAnnot);
+    const docClean = await PDFDocument.load(cleanEssential);
+    expect(docClean.getPageCount()).toBe(docWith.getPageCount());
+    // Stripping optional text annotations produces a lighter, smaller vector stream
+    expect(cleanEssential.byteLength).toBeLessThan(withAnnot.byteLength);
+  });
+
+  it('exports printable light-grey engineering Graph Sheets Only with exact A4 dimensions', async () => {
+    const report = buildReport();
+    const bytes = await generateLabReportPdf(report, {
+      scope: 'graphs-only',
+      visibilityMode: 'normal',
+    });
+    const loaded = await PDFDocument.load(bytes);
+    expect(loaded.getPageCount()).toBe(1);
+    const { width, height } = loaded.getPage(0).getSize();
+    expect(width).toBeCloseTo(A4_WIDTH_MM * MM_TO_PT, 1);
+    expect(height).toBeCloseTo(A4_HEIGHT_MM * MM_TO_PT, 1);
+  });
+
+  it('generates printable A4 Light-Grey Technical Lettering Practice Sheets with and without character outlines', async () => {
+    for (const mode of ['faint', 'normal', 'dark'] as const) {
+      const withOutlines = await generateLetteringPracticePdf(mode, true);
+      const guidesOnly = await generateLetteringPracticePdf(mode, false);
+
+      const loadedWith = await PDFDocument.load(withOutlines);
+      const loadedGuides = await PDFDocument.load(guidesOnly);
+
+      expect(loadedWith.getPageCount()).toBe(1);
+      expect(loadedGuides.getPageCount()).toBe(1);
+      const { width, height } = loadedWith.getPage(0).getSize();
+      expect(width).toBeCloseTo(A4_WIDTH_MM * MM_TO_PT, 1);
+      expect(height).toBeCloseTo(A4_HEIGHT_MM * MM_TO_PT, 1);
+
+      // Disabling character outlines retains layout guides while omitting glyph vector strokes
+      expect(guidesOnly.byteLength).toBeLessThan(withOutlines.byteLength);
+    }
+  });
+});
