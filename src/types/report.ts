@@ -10,7 +10,34 @@ export type SectionType =
   | 'references'
   | 'lab-sheets'
   | 'coursework-submission'
+  | 'scratch'
   | 'custom';
+
+export interface PageBorderEdges {
+  top: boolean;
+  right: boolean;
+  bottom: boolean;
+  left: boolean;
+}
+
+export type SheetPattern = 'default' | 'squares' | 'ruled' | 'blank' | 'dots' | 'boxes';
+
+export interface PageLayoutConfig {
+  showHeading: boolean;
+  borders: PageBorderEdges;
+  sheetPattern: SheetPattern;
+  squareSizeMm: number; // e.g., 5 or 10 mm
+  gridRows: number; // 0 = auto-fit available height
+  gridCols: number; // 0 = auto-fit available width
+  ruledRows: number; // e.g., 24
+  ruleSpacingMm: number; // e.g., 8.5
+}
+
+export interface ScratchSheetData {
+  subtitle: string;
+  notes: string;
+  showNotesOnPdf: boolean;
+}
 
 export interface StudentInfo {
   fullName: string;
@@ -99,6 +126,16 @@ export interface GraphSeries {
   points: { x: string; y: string }[];
 }
 
+export interface GraphGridConfig {
+  squaresX: number; // major squares horizontally (e.g., 15)
+  squaresY: number; // major squares vertically (e.g., 17)
+  squareSizeMm: number; // mm per major square (e.g., 10)
+  subdivisions: number; // minor subdivisions per major square (1, 2, 5, 10)
+  showScaleBox: boolean;
+  showLegendBox: boolean;
+  showAxes: boolean;
+}
+
 export interface GraphConfig {
   id: string;
   title: string;
@@ -111,6 +148,7 @@ export interface GraphConfig {
   showLegend: boolean;
   series: GraphSeries[];
   caption: string;
+  gridConfig?: GraphGridConfig;
 }
 
 export interface GraphsData {
@@ -186,6 +224,7 @@ export interface ReportSectionBase {
   type: SectionType;
   title: string;
   mandatory: boolean;
+  pageLayout?: PageLayoutConfig;
 }
 
 export type ReportSection =
@@ -198,6 +237,7 @@ export type ReportSection =
   | (ReportSectionBase & { type: 'results'; data: ResultsData })
   | (ReportSectionBase & { type: 'discussion'; data: DiscussionData })
   | (ReportSectionBase & { type: 'references'; data: ReferencesData })
+  | (ReportSectionBase & { type: 'scratch'; data: ScratchSheetData })
   | (ReportSectionBase & {
       type: 'lab-sheets' | 'coursework-submission' | 'custom';
       data: OptionalSectionData;

@@ -3,11 +3,12 @@ import { DownloadCloud, Plus, Trash2 } from 'lucide-react';
 import {
   DataTable,
   GraphConfig,
+  GraphGridConfig,
   GraphsData,
   GraphSeries,
   MarkerShape,
 } from '../../../types/report';
-import { uid } from '../../../templates/builtInTemplates';
+import { getDefaultGraphGridConfig, uid } from '../../../templates/builtInTemplates';
 import { SvgChart } from '../../../engine/charts/SvgChart';
 
 interface GraphsEditorProps {
@@ -277,6 +278,125 @@ export const GraphsEditor: React.FC<GraphsEditorProps> = ({
                 </div>
               </div>
             )}
+
+            {/* Printable Graph Grid Customization */}
+            {(() => {
+              const gridCfg: GraphGridConfig = graph.gridConfig ?? getDefaultGraphGridConfig();
+              const updateGrid = (patch: Partial<GraphGridConfig>) =>
+                updateGraph(graph.id, { gridConfig: { ...gridCfg, ...patch } });
+              return (
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold uppercase tracking-wider text-slate-600 text-[11px]">
+                      Printable A4 Graph Grid Settings ({gridCfg.squaresX} × {gridCfg.squaresY} major
+                      squares @ {gridCfg.squareSizeMm} mm)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => updateGraph(graph.id, { gridConfig: getDefaultGraphGridConfig() })}
+                      className="text-[11px] font-medium text-sky-700 hover:underline"
+                    >
+                      Reset Standard (15×17 @ 10mm)
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Squares Wide (X)
+                      </label>
+                      <input
+                        type="number"
+                        min={4}
+                        max={30}
+                        value={gridCfg.squaresX}
+                        onChange={(e) =>
+                          updateGrid({
+                            squaresX: Math.max(4, Math.min(30, Number(e.target.value) || 15)),
+                          })
+                        }
+                        className="w-full px-2.5 py-1 font-mono bg-white border border-slate-300 rounded-lg"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Squares Tall (Y)
+                      </label>
+                      <input
+                        type="number"
+                        min={4}
+                        max={36}
+                        value={gridCfg.squaresY}
+                        onChange={(e) =>
+                          updateGrid({
+                            squaresY: Math.max(4, Math.min(36, Number(e.target.value) || 17)),
+                          })
+                        }
+                        className="w-full px-2.5 py-1 font-mono bg-white border border-slate-300 rounded-lg"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Square Size (mm)
+                      </label>
+                      <select
+                        value={gridCfg.squareSizeMm}
+                        onChange={(e) => updateGrid({ squareSizeMm: Number(e.target.value) })}
+                        className="w-full px-2 py-1 font-mono bg-white border border-slate-300 rounded-lg"
+                      >
+                        <option value={5}>5 mm</option>
+                        <option value={10}>10 mm (1 cm)</option>
+                        <option value={15}>15 mm</option>
+                        <option value={20}>20 mm (2 cm)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Subdivisions / Square
+                      </label>
+                      <select
+                        value={gridCfg.subdivisions}
+                        onChange={(e) => updateGrid({ subdivisions: Number(e.target.value) })}
+                        className="w-full px-2 py-1 font-mono bg-white border border-slate-300 rounded-lg"
+                      >
+                        <option value={1}>None (1×1)</option>
+                        <option value={2}>2 (Half)</option>
+                        <option value={5}>5 (2 mm @ 10 mm)</option>
+                        <option value={10}>10 (1 mm @ 10 mm)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-4 pt-1 text-slate-700">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={gridCfg.showScaleBox}
+                        onChange={(e) => updateGrid({ showScaleBox: e.target.checked })}
+                        className="rounded border-slate-300 text-navy-900"
+                      />
+                      Scale Selection Box
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={gridCfg.showLegendBox}
+                        onChange={(e) => updateGrid({ showLegendBox: e.target.checked })}
+                        className="rounded border-slate-300 text-navy-900"
+                      />
+                      Legend Box
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={gridCfg.showAxes}
+                        onChange={(e) => updateGrid({ showAxes: e.target.checked })}
+                        className="rounded border-slate-300 text-navy-900"
+                      />
+                      Draw X & Y Axes
+                    </label>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Live Vector Preview */}
             <div className="border border-slate-200 rounded-lg p-2 bg-white">

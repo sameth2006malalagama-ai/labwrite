@@ -13,8 +13,14 @@ import {
   GuideExportOptions,
   GuideVisibilityMode,
   LabReport,
+  PageBorderEdges,
+  PageLayoutConfig,
   ReportSection,
 } from '../../types/report';
+import {
+  getDefaultGraphGridConfig,
+  getDefaultPageLayout,
+} from '../../templates/builtInTemplates';
 import {
   A4_HEIGHT_MM,
   A4_WIDTH_MM,
@@ -250,6 +256,52 @@ function drawFooterMeta(
   }
 }
 
+function drawPageBorderEdges(
+  page: PDFPage,
+  bounds: { x: number; y: number; width: number; height: number },
+  edges: PageBorderEdges,
+  color: ReturnType<typeof pdfGrey>,
+  thickness = 0.75
+) {
+  const x1 = bounds.x;
+  const x2 = bounds.x + bounds.width;
+  const y1 = bounds.y;
+  const y2 = bounds.y + bounds.height;
+
+  if (edges.top) {
+    page.drawLine({
+      start: { x: mmX(x1), y: mmY(y1) },
+      end: { x: mmX(x2), y: mmY(y1) },
+      thickness,
+      color,
+    });
+  }
+  if (edges.right) {
+    page.drawLine({
+      start: { x: mmX(x2), y: mmY(y1) },
+      end: { x: mmX(x2), y: mmY(y2) },
+      thickness,
+      color,
+    });
+  }
+  if (edges.bottom) {
+    page.drawLine({
+      start: { x: mmX(x1), y: mmY(y2) },
+      end: { x: mmX(x2), y: mmY(y2) },
+      thickness,
+      color,
+    });
+  }
+  if (edges.left) {
+    page.drawLine({
+      start: { x: mmX(x1), y: mmY(y1) },
+      end: { x: mmX(x1), y: mmY(y2) },
+      thickness,
+      color,
+    });
+  }
+}
+
 /**
  * Generates a BLANK A4 Front-Page Light-Grey Handwriting Guide.
  * Never prints actual student information or dark black text.
@@ -285,15 +337,14 @@ function renderFrontPageHandwritingGuide(
   const annotColor = pdfGrey(palette.annotationLum);
   const secondaryColor = pdfGrey(palette.secondaryGuideLum);
 
-  // 1. Essential rectangular cover border (light grey so pen/pencil border trace or pen writing dominates)
-  page.drawRectangle({
-    x: mmX(geom.border.x),
-    y: mmY(geom.border.y + geom.border.height),
-    width: geom.border.width * MM_TO_PT,
-    height: geom.border.height * MM_TO_PT,
-    borderColor,
-    borderWidth: 0.75,
-  });
+  // 1. Individual front-page border edges (each edge independently toggleable)
+  const fpBorders: PageBorderEdges = section?.pageLayout?.borders ?? {
+    top: true,
+    right: true,
+    bottom: true,
+    left: true,
+  };
+  drawPageBorderEdges(page, geom.border, fpBorders, borderColor, 0.75);
 
   // 2. Optional margin & center-axis construction annotations
   if (showAnnotations) {
@@ -460,19 +511,40 @@ class LightGreySheetBuilder {
     this.includeTypedTopics = includeTypedTopics;
   }
 
-  newSheet(sectionHeading?: string): PDFPage {
+  currentLayout?: PageLayoutConfig;
+
+  newSheet(sectionHeading?: string, layout?: PageLayoutConfig): PDFPage {
     this.page = this.doc.addPage([A4_WIDTH_PT, A4_HEIGHT_PT]);
     this.pageNumber += 1;
     this.cursorYMm = CONTENT_TOP_MM;
+    this.currentLayout = layout;
+
+    // Optional per-edge page border (Top / Right / Bottom / Left)
+    if (layout?.borders) {
+      drawPageBorderEdges(
+        this.page,
+        {
+          x: CONTENT_LEFT_MM,
+          y: CONTENT_TOP_MM - 3,
+          width: CONTENT_WIDTH_MM,
+          height: A4_HEIGHT_MM - CONTENT_TOP_MM - CONTENT_BOTTOM_MM + 3,
+        },
+        layout.borders,
+        pdfGrey(this.palette.borderLum),
+        0.6
+      );
+    }
 
     // Essential 20 mm left binding margin indicator (dashed hairline in light grey)
-    this.page.drawLine({
-      start: { x: mmX(CONTENT_LEFT_MM), y: mmY(CONTENT_TOP_MM) },
-      end: { x: mmX(CONTENT_LEFT_MM), y: mmY(A4_HEIGHT_MM - CONTENT_BOTTOM_MM) },
-      thickness: 0.35,
-      color: pdfGrey(this.palette.minorGridLum),
-      dashArray: [3, 3],
-    });
+    if (!layout?.borders?.left) {
+      this.page.drawLine({
+        start: { x: mmX(CONTENT_LEFT_MM), y: mmY(CONTENT_TOP_MM) },
+        end: { x: mmX(CONTENT_LEFT_MM), y: mmY(A4_HEIGHT_MM - CONTENT_BOTTOM_MM) },
+        thickness: 0.35,
+        color: pdfGrey(this.palette.minorGridLum),
+        dashArray: [3, 3],
+      });
+    }
 
     if (this.showAnnotations) {
       this.page.drawText('20mm binding margin', {
@@ -493,15 +565,85 @@ class LightGreySheetBuilder {
       this.pageNumber
     );
 
-    if (sectionHeading) {
+    const showHeading = layout?.showHeading ?? true;
+    if (sectionHeading && showHeading) {
       this.drawBlankSectionHeadingGuide(sectionHeading);
+    } else if (!showHeading) {
+      this.cursorYMm = CONTENT_TOP_MM + 2;
     }
     return this.page;
   }
 
   ensureSpace(neededMm: number) {
     if (this.cursorYMm + neededMm > MAX_Y_MM) {
-      this.newSheet();
+      this.newSheet(undefined, this.currentLayout);
+    }
+  }
+
+  /**
+   * Renders customizable sheet patterns (squares with custom rows/cols, normal ruled lines,
+   * dot grid, or blank sheet with topic).
+   */
+  drawCustomSheetPattern(layout: PageLayoutConfig) {
+    const topY = this.cursorYMm;
+    const availH = Math.max(20, MAX_Y_MM - topY);
+
+    if (layout.sheetPattern === 'blank') {
+      // Intentionally blank writing sheet (retains heading/borders if enabled)
+      return;
+    }
+
+    if (layout.sheetPattern === 'ruled') {
+      const spacing = Math.max(4, Math.min(20, layout.ruleSpacingMm || 8.5));
+      const maxFit = Math.floor(availH / spacing);
+      const count = layout.ruledRows > 0 ? Math.min(layout.ruledRows, maxFit) : maxFit;
+      this.drawRuledWritingLines(Math.max(1, count), spacing);
+      return;
+    }
+
+    if (layout.sheetPattern === 'squares' || layout.sheetPattern === 'dots') {
+      const sq = Math.max(2, Math.min(25, layout.squareSizeMm || 5));
+      const maxCols = Math.floor(CONTENT_WIDTH_MM / sq);
+      const maxRows = Math.floor(availH / sq);
+      const cols = layout.gridCols > 0 ? Math.min(layout.gridCols, maxCols) : maxCols;
+      const rows = layout.gridRows > 0 ? Math.min(layout.gridRows, maxRows) : maxRows;
+      const gridW = cols * sq;
+      const gridH = rows * sq;
+      const majorCol = pdfGrey(this.palette.primaryGuideLum);
+      const minorCol = pdfGrey(this.palette.minorGridLum);
+
+      if (layout.sheetPattern === 'dots') {
+        for (let r = 0; r <= rows; r++) {
+          for (let c = 0; c <= cols; c++) {
+            this.page.drawCircle({
+              x: mmX(CONTENT_LEFT_MM + c * sq),
+              y: mmY(topY + r * sq),
+              size: 0.45,
+              color: majorCol,
+            });
+          }
+        }
+      } else {
+        for (let c = 0; c <= cols; c++) {
+          const isMajor = c === 0 || c === cols || c % 5 === 0;
+          this.page.drawLine({
+            start: { x: mmX(CONTENT_LEFT_MM + c * sq), y: mmY(topY) },
+            end: { x: mmX(CONTENT_LEFT_MM + c * sq), y: mmY(topY + gridH) },
+            thickness: isMajor ? 0.35 : 0.18,
+            color: isMajor ? majorCol : minorCol,
+          });
+        }
+        for (let r = 0; r <= rows; r++) {
+          const isMajor = r === 0 || r === rows || r % 5 === 0;
+          this.page.drawLine({
+            start: { x: mmX(CONTENT_LEFT_MM), y: mmY(topY + r * sq) },
+            end: { x: mmX(CONTENT_LEFT_MM + gridW), y: mmY(topY + r * sq) },
+            thickness: isMajor ? 0.38 : 0.18,
+            color: isMajor ? majorCol : minorCol,
+          });
+        }
+      }
+      this.cursorYMm = topY + gridH + 4;
     }
   }
 
@@ -821,11 +963,12 @@ class LightGreySheetBuilder {
   }
 
   /**
-   * Printable Light-Grey A4 Millimetre Graph Sheet (zero fill, crisp vector 10mm/2mm grayscale lines).
+   * Printable Light-Grey A4 Millimetre Graph Sheet (customizable squares, size, subdivisions, scale/legend/axes).
    */
-  drawPrintableGraphSheet(graph: GraphConfig, index: number) {
-    this.newSheet(index === 0 ? 'GRAPHS' : `GRAPH ${index + 1}`);
+  drawPrintableGraphSheet(graph: GraphConfig, index: number, layout?: PageLayoutConfig) {
+    this.newSheet(index === 0 ? 'GRAPHS' : `GRAPH ${index + 1}`, layout);
 
+    const gridCfg = graph.gridConfig ?? getDefaultGraphGridConfig();
     const borderCol = pdfGrey(this.palette.borderLum);
     const primaryCol = pdfGrey(this.palette.primaryGuideLum);
     const minorCol = pdfGrey(this.palette.minorGridLum);
@@ -837,184 +980,200 @@ class LightGreySheetBuilder {
     this.drawLabeledWritingLine(titleHint, this.showPrompts && graph.title.trim() ? 65 : 24);
     this.cursorYMm += 2;
 
-    // Scale Selection & Legend boxes (zero fill, hairline vector strokes)
-    const infoH = 20;
-    const scaleW = 105;
-    const legendW = CONTENT_WIDTH_MM - scaleW - 4;
-    const infoY = this.cursorYMm;
+    // Optional Scale Selection & Legend boxes
+    if (gridCfg.showScaleBox || gridCfg.showLegendBox) {
+      const infoH = 20;
+      const scaleW = gridCfg.showLegendBox ? 105 : CONTENT_WIDTH_MM;
+      const legendW = gridCfg.showScaleBox ? CONTENT_WIDTH_MM - scaleW - 4 : CONTENT_WIDTH_MM;
+      const infoY = this.cursorYMm;
 
-    this.page.drawRectangle({
-      x: mmX(CONTENT_LEFT_MM),
-      y: mmY(infoY + infoH),
-      width: scaleW * MM_TO_PT,
-      height: infoH * MM_TO_PT,
-      borderColor: borderCol,
-      borderWidth: 0.5,
-    });
-    if (this.showAnnotations || this.showPrompts) {
-      this.page.drawText('SCALE (1 cm = ...)', {
-        x: mmX(CONTENT_LEFT_MM + 3),
-        y: mmY(infoY + 4.2),
-        size: 6.5,
-        font: this.fonts.regular,
-        color: annotCol,
-      });
-      this.page.drawText('X-Axis:', {
-        x: mmX(CONTENT_LEFT_MM + 3),
-        y: mmY(infoY + 10.2),
-        size: 6.8,
-        font: this.fonts.regular,
-        color: annotCol,
-      });
-      this.page.drawText('Y-Axis:', {
-        x: mmX(CONTENT_LEFT_MM + 3),
-        y: mmY(infoY + 16.2),
-        size: 6.8,
-        font: this.fonts.regular,
-        color: annotCol,
-      });
-    }
-    // Vector writing lines inside scale box (no dark underscores)
-    this.page.drawLine({
-      start: { x: mmX(CONTENT_LEFT_MM + 18), y: mmY(infoY + 10.8) },
-      end: { x: mmX(CONTENT_LEFT_MM + scaleW - 4), y: mmY(infoY + 10.8) },
-      thickness: 0.35,
-      color: primaryCol,
-    });
-    this.page.drawLine({
-      start: { x: mmX(CONTENT_LEFT_MM + 18), y: mmY(infoY + 16.8) },
-      end: { x: mmX(CONTENT_LEFT_MM + scaleW - 4), y: mmY(infoY + 16.8) },
-      thickness: 0.35,
-      color: primaryCol,
-    });
-
-    // Legend box
-    const legX = CONTENT_LEFT_MM + scaleW + 4;
-    this.page.drawRectangle({
-      x: mmX(legX),
-      y: mmY(infoY + infoH),
-      width: legendW * MM_TO_PT,
-      height: infoH * MM_TO_PT,
-      borderColor: borderCol,
-      borderWidth: 0.5,
-    });
-    if (this.showAnnotations || this.showPrompts) {
-      this.page.drawText('LEGEND', {
-        x: mmX(legX + 3),
-        y: mmY(infoY + 4.2),
-        size: 6.5,
-        font: this.fonts.regular,
-        color: annotCol,
-      });
-      const seriesHints =
-        this.showPrompts && graph.series.length > 0
-          ? graph.series.slice(0, 2).map((s) => s.name)
-          : ['', ''];
-      seriesHints.forEach((name, idx) => {
-        const ly = infoY + 10.5 + idx * 5.8;
+      if (gridCfg.showScaleBox) {
         this.page.drawRectangle({
-          x: mmX(legX + 3),
-          y: mmY(ly + 0.5),
-          width: 2.5 * MM_TO_PT,
-          height: 2.5 * MM_TO_PT,
-          borderColor: primaryCol,
-          borderWidth: 0.4,
+          x: mmX(CONTENT_LEFT_MM),
+          y: mmY(infoY + infoH),
+          width: scaleW * MM_TO_PT,
+          height: infoH * MM_TO_PT,
+          borderColor: borderCol,
+          borderWidth: 0.5,
         });
-        if (name) {
-          this.page.drawText(sanitizePdfText(name), {
-            x: mmX(legX + 7.5),
-            y: mmY(ly),
+        if (this.showAnnotations || this.showPrompts) {
+          this.page.drawText(`SCALE (1 sq = ${gridCfg.squareSizeMm} mm)`, {
+            x: mmX(CONTENT_LEFT_MM + 3),
+            y: mmY(infoY + 4.2),
+            size: 6.5,
+            font: this.fonts.regular,
+            color: annotCol,
+          });
+          this.page.drawText('X-Axis:', {
+            x: mmX(CONTENT_LEFT_MM + 3),
+            y: mmY(infoY + 10.2),
             size: 6.8,
             font: this.fonts.regular,
             color: annotCol,
           });
-        } else {
-          this.page.drawLine({
-            start: { x: mmX(legX + 8), y: mmY(ly + 0.5) },
-            end: { x: mmX(legX + legendW - 3), y: mmY(ly + 0.5) },
-            thickness: 0.35,
-            color: primaryCol,
+          this.page.drawText('Y-Axis:', {
+            x: mmX(CONTENT_LEFT_MM + 3),
+            y: mmY(infoY + 16.2),
+            size: 6.8,
+            font: this.fonts.regular,
+            color: annotCol,
           });
         }
-      });
+        this.page.drawLine({
+          start: { x: mmX(CONTENT_LEFT_MM + 18), y: mmY(infoY + 10.8) },
+          end: { x: mmX(CONTENT_LEFT_MM + scaleW - 4), y: mmY(infoY + 10.8) },
+          thickness: 0.35,
+          color: primaryCol,
+        });
+        this.page.drawLine({
+          start: { x: mmX(CONTENT_LEFT_MM + 18), y: mmY(infoY + 16.8) },
+          end: { x: mmX(CONTENT_LEFT_MM + scaleW - 4), y: mmY(infoY + 16.8) },
+          thickness: 0.35,
+          color: primaryCol,
+        });
+      }
+
+      if (gridCfg.showLegendBox) {
+        const legX = gridCfg.showScaleBox ? CONTENT_LEFT_MM + scaleW + 4 : CONTENT_LEFT_MM;
+        this.page.drawRectangle({
+          x: mmX(legX),
+          y: mmY(infoY + infoH),
+          width: legendW * MM_TO_PT,
+          height: infoH * MM_TO_PT,
+          borderColor: borderCol,
+          borderWidth: 0.5,
+        });
+        if (this.showAnnotations || this.showPrompts) {
+          this.page.drawText('LEGEND', {
+            x: mmX(legX + 3),
+            y: mmY(infoY + 4.2),
+            size: 6.5,
+            font: this.fonts.regular,
+            color: annotCol,
+          });
+          const seriesHints =
+            this.showPrompts && graph.series.length > 0
+              ? graph.series.slice(0, 2).map((s) => s.name)
+              : ['', ''];
+          seriesHints.forEach((name, idx) => {
+            const ly = infoY + 10.5 + idx * 5.8;
+            this.page.drawRectangle({
+              x: mmX(legX + 3),
+              y: mmY(ly + 0.5),
+              width: 2.5 * MM_TO_PT,
+              height: 2.5 * MM_TO_PT,
+              borderColor: primaryCol,
+              borderWidth: 0.4,
+            });
+            if (name) {
+              this.page.drawText(sanitizePdfText(name), {
+                x: mmX(legX + 7.5),
+                y: mmY(ly),
+                size: 6.8,
+                font: this.fonts.regular,
+                color: annotCol,
+              });
+            } else {
+              this.page.drawLine({
+                start: { x: mmX(legX + 8), y: mmY(ly + 0.5) },
+                end: { x: mmX(legX + legendW - 3), y: mmY(ly + 0.5) },
+                thickness: 0.35,
+                color: primaryCol,
+              });
+            }
+          });
+        }
+      }
+
+      this.cursorYMm = infoY + infoH + 7;
     }
 
-    this.cursorYMm = infoY + infoH + 7;
-
-    // 150 mm x 170 mm Vector Engineering Graph Grid (10mm major, 2mm minor)
-    const gridLeft = CONTENT_LEFT_MM + 16;
+    // Customizable Vector Engineering Graph Grid (clamped cleanly within A4 margins)
+    const sq = Math.max(4, Math.min(25, gridCfg.squareSizeMm || 10));
+    const gridLeft = CONTENT_LEFT_MM + (gridCfg.showAxes ? 14 : 2);
     const gridTop = this.cursorYMm;
-    const gridW = 150;
-    const gridH = 170;
+    const maxAvailW = CONTENT_LEFT_MM + CONTENT_WIDTH_MM - gridLeft - 2;
+    const maxAvailH = MAX_Y_MM - gridTop - (gridCfg.showAxes ? 14 : 4);
 
-    for (let dx = 0; dx <= gridW; dx += 2) {
-      const isMajor = dx % 10 === 0;
+    const effSqX = Math.min(gridCfg.squaresX, Math.max(2, Math.floor(maxAvailW / sq)));
+    const effSqY = Math.min(gridCfg.squaresY, Math.max(2, Math.floor(maxAvailH / sq)));
+    const gridW = effSqX * sq;
+    const gridH = effSqY * sq;
+    const subs = Math.max(1, Math.min(10, gridCfg.subdivisions || 5));
+
+    const totalSubX = effSqX * subs;
+    for (let i = 0; i <= totalSubX; i++) {
+      const xPos = gridLeft + (i * sq) / subs;
+      const isMajor = i % subs === 0;
       this.page.drawLine({
-        start: { x: mmX(gridLeft + dx), y: mmY(gridTop) },
-        end: { x: mmX(gridLeft + dx), y: mmY(gridTop + gridH) },
+        start: { x: mmX(xPos), y: mmY(gridTop) },
+        end: { x: mmX(xPos), y: mmY(gridTop + gridH) },
         thickness: isMajor ? 0.48 : 0.2,
         color: isMajor ? primaryCol : minorCol,
       });
     }
-    for (let dy = 0; dy <= gridH; dy += 2) {
-      const isMajor = dy % 10 === 0;
+
+    const totalSubY = effSqY * subs;
+    for (let j = 0; j <= totalSubY; j++) {
+      const yPos = gridTop + (j * sq) / subs;
+      const isMajor = j % subs === 0;
       this.page.drawLine({
-        start: { x: mmX(gridLeft), y: mmY(gridTop + dy) },
-        end: { x: mmX(gridLeft + gridW), y: mmY(gridTop + dy) },
+        start: { x: mmX(gridLeft), y: mmY(yPos) },
+        end: { x: mmX(gridLeft + gridW), y: mmY(yPos) },
         thickness: isMajor ? 0.48 : 0.2,
         color: isMajor ? primaryCol : minorCol,
       });
     }
 
-    // Essential X and Y axes in slightly firmer grey (never dark black)
-    this.page.drawLine({
-      start: { x: mmX(gridLeft), y: mmY(gridTop + gridH) },
-      end: { x: mmX(gridLeft + gridW + 3), y: mmY(gridTop + gridH) },
-      thickness: 0.85,
-      color: borderCol,
-    });
-    this.page.drawLine({
-      start: { x: mmX(gridLeft), y: mmY(gridTop + gridH) },
-      end: { x: mmX(gridLeft), y: mmY(gridTop - 3) },
-      thickness: 0.85,
-      color: borderCol,
-    });
-
-    // Axis reference labels or blank vector baselines
-    if (this.showPrompts && graph.xAxisLabel.trim()) {
-      const xStr = sanitizePdfText(
-        `X-Axis: ${graph.xAxisLabel}${graph.xAxisUnit ? ` (${graph.xAxisUnit})` : ''}`
-      );
-      const xw = this.fonts.regular.widthOfTextAtSize(xStr, 7.5);
-      this.page.drawText(xStr, {
-        x: mmX(gridLeft + gridW / 2) - xw / 2,
-        y: mmY(gridTop + gridH + 10.5),
-        size: 7.5,
-        font: this.fonts.regular,
-        color: annotCol,
-      });
-    } else {
+    if (gridCfg.showAxes) {
       this.page.drawLine({
-        start: { x: mmX(gridLeft + 35), y: mmY(gridTop + gridH + 11) },
-        end: { x: mmX(gridLeft + gridW - 35), y: mmY(gridTop + gridH + 11) },
-        thickness: 0.4,
-        color: primaryCol,
+        start: { x: mmX(gridLeft), y: mmY(gridTop + gridH) },
+        end: { x: mmX(gridLeft + gridW + 3), y: mmY(gridTop + gridH) },
+        thickness: 0.85,
+        color: borderCol,
       });
-    }
+      this.page.drawLine({
+        start: { x: mmX(gridLeft), y: mmY(gridTop + gridH) },
+        end: { x: mmX(gridLeft), y: mmY(gridTop - 3) },
+        thickness: 0.85,
+        color: borderCol,
+      });
 
-    if (this.showPrompts && graph.yAxisLabel.trim()) {
-      const yStr = sanitizePdfText(
-        `Y-Axis: ${graph.yAxisLabel}${graph.yAxisUnit ? ` (${graph.yAxisUnit})` : ''}`
-      );
-      const yw = this.fonts.regular.widthOfTextAtSize(yStr, 7.5);
-      this.page.drawText(yStr, {
-        x: mmX(CONTENT_LEFT_MM + 4.5),
-        y: mmY(gridTop + gridH / 2) - yw / 2,
-        size: 7.5,
-        font: this.fonts.regular,
-        color: annotCol,
-        rotate: degrees(90),
-      });
+      if (this.showPrompts && graph.xAxisLabel.trim()) {
+        const xStr = sanitizePdfText(
+          `X-Axis: ${graph.xAxisLabel}${graph.xAxisUnit ? ` (${graph.xAxisUnit})` : ''}`
+        );
+        const xw = this.fonts.regular.widthOfTextAtSize(xStr, 7.5);
+        this.page.drawText(xStr, {
+          x: mmX(gridLeft + gridW / 2) - xw / 2,
+          y: mmY(gridTop + gridH + 10.5),
+          size: 7.5,
+          font: this.fonts.regular,
+          color: annotCol,
+        });
+      } else {
+        this.page.drawLine({
+          start: { x: mmX(gridLeft + Math.min(35, gridW * 0.25)), y: mmY(gridTop + gridH + 11) },
+          end: { x: mmX(gridLeft + gridW - Math.min(35, gridW * 0.25)), y: mmY(gridTop + gridH + 11) },
+          thickness: 0.4,
+          color: primaryCol,
+        });
+      }
+
+      if (this.showPrompts && graph.yAxisLabel.trim()) {
+        const yStr = sanitizePdfText(
+          `Y-Axis: ${graph.yAxisLabel}${graph.yAxisUnit ? ` (${graph.yAxisUnit})` : ''}`
+        );
+        const yw = this.fonts.regular.widthOfTextAtSize(yStr, 7.5);
+        this.page.drawText(yStr, {
+          x: mmX(CONTENT_LEFT_MM + 4.5),
+          y: mmY(gridTop + gridH / 2) - yw / 2,
+          size: 7.5,
+          font: this.fonts.regular,
+          color: annotCol,
+          rotate: degrees(90),
+        });
+      }
     }
   }
 }
@@ -1126,7 +1285,7 @@ export async function generateLabReportPdf(
         break;
 
       case 'observation-sheet': {
-        builder.newSheet(section.title);
+        builder.newSheet(section.title, section.pageLayout);
         builder.drawFaintAnnotation(
           'Record actual laboratory date and genuine measurements by hand during the session.'
         );
@@ -1152,23 +1311,28 @@ export async function generateLabReportPdf(
       }
 
       case 'specimen-calculation': {
-        builder.newSheet(section.title);
-        builder.drawFaintAnnotation(
-          'Handwrite one complete sample calculation (Formula, Variables, Substitution, Working, Final Answer & Units).'
-        );
-        const count = Math.max(2, section.data.steps.length);
-        for (let i = 0; i < count; i++) {
-          const step = section.data.steps[i];
-          builder.drawSpecimenCalculationBox(
-            showPrompts && step?.title ? step.title : `Specimen Calculation ${i + 1}`,
-            i
+        const layout = section.pageLayout ?? getDefaultPageLayout('specimen-calculation');
+        builder.newSheet(section.title, layout);
+        if (layout.sheetPattern !== 'boxes' && layout.sheetPattern !== 'default') {
+          builder.drawCustomSheetPattern(layout);
+        } else {
+          builder.drawFaintAnnotation(
+            'Handwrite one complete sample calculation (Formula, Variables, Substitution, Working, Final Answer & Units).'
           );
+          const count = Math.max(2, section.data.steps.length);
+          for (let i = 0; i < count; i++) {
+            const step = section.data.steps[i];
+            builder.drawSpecimenCalculationBox(
+              showPrompts && step?.title ? step.title : `Specimen Calculation ${i + 1}`,
+              i
+            );
+          }
         }
         break;
       }
 
       case 'tabulation': {
-        builder.newSheet(section.title);
+        builder.newSheet(section.title, section.pageLayout);
         builder.drawFaintAnnotation(
           'Handwrite processed data and ensure units are written in every column header.'
         );
@@ -1197,90 +1361,92 @@ export async function generateLabReportPdf(
                   caption: '',
                 },
               ];
-        graphs.forEach((g, idx) => builder.drawPrintableGraphSheet(g, idx));
+        graphs.forEach((g, idx) =>
+          builder.drawPrintableGraphSheet(g, idx, section.pageLayout)
+        );
         break;
       }
 
       case 'calculations': {
-        builder.newSheet(section.title);
-        builder.drawFaintAnnotation(
-          'Aligned 5 mm light-grey working grid for handwritten equations and derivations.'
-        );
-        const topY = builder.cursorYMm;
-        const availH = Math.floor((MAX_Y_MM - topY) / 5) * 5;
-        const gridW = Math.floor(CONTENT_WIDTH_MM / 5) * 5;
-        const majorCol = pdfGrey(palette.primaryGuideLum);
-        const minorCol = pdfGrey(palette.minorGridLum);
-
-        for (let dx = 0; dx <= gridW; dx += 5) {
-          const isMajor = dx % 20 === 0;
-          builder.page.drawLine({
-            start: { x: mmX(CONTENT_LEFT_MM + dx), y: mmY(topY) },
-            end: { x: mmX(CONTENT_LEFT_MM + dx), y: mmY(topY + availH) },
-            thickness: isMajor ? 0.35 : 0.18,
-            color: isMajor ? majorCol : minorCol,
-          });
+        const layout = section.pageLayout ?? getDefaultPageLayout('calculations');
+        builder.newSheet(section.title, layout);
+        if (layout.sheetPattern === 'blank') {
+          builder.drawFaintAnnotation('Blank sheet with topic for handwritten calculations.');
+        } else if (layout.sheetPattern === 'ruled') {
+          builder.drawFaintAnnotation(
+            `Ruled calculation sheet (${layout.ruledRows} rows, ${layout.ruleSpacingMm} mm spacing).`
+          );
+        } else {
+          builder.drawFaintAnnotation(
+            `Aligned ${layout.squareSizeMm} mm light-grey working grid for handwritten equations and derivations.`
+          );
         }
-        for (let dy = 0; dy <= availH; dy += 5) {
-          const isMajor = dy % 10 === 0;
-          builder.page.drawLine({
-            start: { x: mmX(CONTENT_LEFT_MM), y: mmY(topY + dy) },
-            end: { x: mmX(CONTENT_LEFT_MM + gridW), y: mmY(topY + dy) },
-            thickness: isMajor ? 0.38 : 0.18,
-            color: isMajor ? majorCol : minorCol,
-          });
-        }
+        builder.drawCustomSheetPattern({
+          ...layout,
+          sheetPattern:
+            layout.sheetPattern === 'default' ? 'squares' : layout.sheetPattern,
+        });
         break;
       }
 
       case 'results': {
-        builder.newSheet(section.title);
-        builder.drawFaintAnnotation(
-          'Handwrite final experimental and theoretical values, units, and concise findings.'
-        );
-        builder.drawBlankTableTemplate(
-          {
-            id: 'res-blank',
-            title: 'Experimental vs. Theoretical Results',
-            columns: [
-              { id: 'c1', label: 'Parameter', unit: '', group: 'none', widthWeight: 2.2 },
-              { id: 'c2', label: 'Experimental', unit: '', group: 'none', widthWeight: 1.2 },
-              { id: 'c3', label: 'Theoretical', unit: '', group: 'none', widthWeight: 1.2 },
-              { id: 'c4', label: 'Unit', unit: '', group: 'none', widthWeight: 0.8 },
-              { id: 'c5', label: '% Diff', unit: '%', group: 'none', widthWeight: 1.0 },
-            ],
-            rows: Array.from(
-              { length: Math.max(5, section.data.comparisonRows.length) },
-              () => ['', '', '', '', '']
-            ),
-          },
-          5
-        );
-        builder.drawFaintSectionLabel('Result Statements:');
-        builder.drawRuledWritingLines(10, 8.5);
+        const layout = section.pageLayout ?? getDefaultPageLayout('results');
+        builder.newSheet(section.title, layout);
+        if (layout.sheetPattern !== 'default') {
+          builder.drawCustomSheetPattern(layout);
+        } else {
+          builder.drawFaintAnnotation(
+            'Handwrite final experimental and theoretical values, units, and concise findings.'
+          );
+          builder.drawBlankTableTemplate(
+            {
+              id: 'res-blank',
+              title: 'Experimental vs. Theoretical Results',
+              columns: [
+                { id: 'c1', label: 'Parameter', unit: '', group: 'none', widthWeight: 2.2 },
+                { id: 'c2', label: 'Experimental', unit: '', group: 'none', widthWeight: 1.2 },
+                { id: 'c3', label: 'Theoretical', unit: '', group: 'none', widthWeight: 1.2 },
+                { id: 'c4', label: 'Unit', unit: '', group: 'none', widthWeight: 0.8 },
+                { id: 'c5', label: '% Diff', unit: '%', group: 'none', widthWeight: 1.0 },
+              ],
+              rows: Array.from(
+                { length: Math.max(5, section.data.comparisonRows.length) },
+                () => ['', '', '', '', '']
+              ),
+            },
+            5
+          );
+          builder.drawFaintSectionLabel('Result Statements:');
+          builder.drawRuledWritingLines(10, 8.5);
+        }
         break;
       }
 
       case 'discussion': {
-        builder.newSheet(section.title);
-        builder.drawFaintAnnotation(
-          'Handwrite answers to the questions from your laboratory instruction sheet.'
-        );
-        const qCount = Math.max(3, section.data.items.length);
-        for (let i = 0; i < qCount; i++) {
-          const item = section.data.items[i];
-          const heading =
-            showPrompts && item?.question.trim()
-              ? item.question
-              : `Question ${i + 1}:`;
-          builder.drawFaintSectionLabel(heading);
-          builder.drawRuledWritingLines(7, 8.5);
+        const layout = section.pageLayout ?? getDefaultPageLayout('discussion');
+        builder.newSheet(section.title, layout);
+        if (layout.sheetPattern !== 'default') {
+          builder.drawCustomSheetPattern(layout);
+        } else {
+          builder.drawFaintAnnotation(
+            'Handwrite answers to the questions from your laboratory instruction sheet.'
+          );
+          const qCount = Math.max(3, section.data.items.length);
+          for (let i = 0; i < qCount; i++) {
+            const item = section.data.items[i];
+            const heading =
+              showPrompts && item?.question.trim()
+                ? item.question
+                : `Question ${i + 1}:`;
+            builder.drawFaintSectionLabel(heading);
+            builder.drawRuledWritingLines(7, 8.5);
+          }
         }
         break;
       }
 
       case 'references': {
-        builder.newSheet(section.title);
+        builder.newSheet(section.title, section.pageLayout);
         builder.drawFaintAnnotation(
           `Handwrite academic sources (${section.data.style.toUpperCase()} format).`
         );
@@ -1301,12 +1467,34 @@ export async function generateLabReportPdf(
         break;
       }
 
-      default: {
-        builder.newSheet(section.title);
+      case 'scratch': {
+        const layout = section.pageLayout ?? getDefaultPageLayout('scratch');
+        builder.newSheet(section.title, layout);
         if (showPrompts && section.data.subtitle.trim()) {
           builder.drawFaintSectionLabel(section.data.subtitle);
         }
-        builder.drawRuledWritingLines(22, 8.5);
+        if (section.data.showNotesOnPdf && section.data.notes.trim()) {
+          builder.drawFaintAnnotation(section.data.notes.trim());
+        }
+        builder.drawCustomSheetPattern(
+          layout.sheetPattern === 'default'
+            ? { ...layout, sheetPattern: 'ruled' }
+            : layout
+        );
+        break;
+      }
+
+      default: {
+        const layout = section.pageLayout ?? getDefaultPageLayout(section.type);
+        builder.newSheet(section.title, layout);
+        if (showPrompts && section.data.subtitle.trim()) {
+          builder.drawFaintSectionLabel(section.data.subtitle);
+        }
+        if (layout.sheetPattern !== 'default') {
+          builder.drawCustomSheetPattern(layout);
+        } else {
+          builder.drawRuledWritingLines(22, 8.5);
+        }
         break;
       }
     }

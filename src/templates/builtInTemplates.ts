@@ -1,10 +1,50 @@
 import {
+  GraphGridConfig,
   LabReport,
+  PageLayoutConfig,
   ReportSection,
   ReportTemplate,
   SectionType,
   StudentInfo,
 } from '../types/report';
+
+export function getDefaultGraphGridConfig(): GraphGridConfig {
+  return {
+    squaresX: 15,
+    squaresY: 17,
+    squareSizeMm: 10,
+    subdivisions: 5,
+    showScaleBox: true,
+    showLegendBox: true,
+    showAxes: true,
+  };
+}
+
+export function getDefaultPageLayout(type: SectionType): PageLayoutConfig {
+  const isFront = type === 'front-page';
+  return {
+    showHeading: !isFront,
+    borders: {
+      top: isFront,
+      right: isFront,
+      bottom: isFront,
+      left: isFront,
+    },
+    sheetPattern:
+      type === 'calculations'
+        ? 'squares'
+        : type === 'specimen-calculation'
+          ? 'boxes'
+          : type === 'scratch'
+            ? 'ruled'
+            : 'default',
+    squareSizeMm: 5,
+    gridRows: 0,
+    gridCols: 0,
+    ruledRows: 22,
+    ruleSpacingMm: 8.5,
+  };
+}
 
 export function uid(prefix = 'id'): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
@@ -381,6 +421,20 @@ export function createEmptySection(
             { id: uid('chk'), label: 'Student declaration reviewed', checked: false },
             { id: uid('chk'), label: 'All required sections checked for formatting', checked: false },
           ],
+        },
+      };
+
+    case 'scratch':
+      return {
+        id,
+        type: 'scratch',
+        title,
+        mandatory,
+        pageLayout: getDefaultPageLayout('scratch'),
+        data: {
+          subtitle: '',
+          notes: '',
+          showNotesOnPdf: false,
         },
       };
 

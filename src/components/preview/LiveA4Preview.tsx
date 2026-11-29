@@ -9,7 +9,16 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { GuideVisibilityMode, LabReport, ReportSection } from '../../types/report';
+import {
+  GuideVisibilityMode,
+  LabReport,
+  PageLayoutConfig,
+  ReportSection,
+} from '../../types/report';
+import {
+  getDefaultGraphGridConfig,
+  getDefaultPageLayout,
+} from '../../templates/builtInTemplates';
 import {
   A4_HEIGHT_MM,
   A4_WIDTH_MM,
@@ -294,16 +303,28 @@ export const LiveA4Preview: React.FC<LiveA4PreviewProps> = ({
               >
                 <rect x={0} y={0} width={A4_WIDTH_MM} height={A4_HEIGHT_MM} fill="#ffffff" />
 
-                {/* Essential Rectangular Cover Border */}
-                <rect
-                  x={frontGeom.border.x}
-                  y={frontGeom.border.y}
-                  width={frontGeom.border.width}
-                  height={frontGeom.border.height}
-                  fill="none"
-                  stroke={frontPageMode === 'reference' ? '#0f172a' : css.border}
-                  strokeWidth={0.38}
-                />
+                {/* Individual Cover Border Edges (Top / Right / Bottom / Left) */}
+                {(() => {
+                  const fpBorders = currentSection.pageLayout?.borders ?? {
+                    top: true,
+                    right: true,
+                    bottom: true,
+                    left: true,
+                  };
+                  const bStroke = frontPageMode === 'reference' ? '#0f172a' : css.border;
+                  const bx1 = frontGeom.border.x;
+                  const bx2 = frontGeom.border.x + frontGeom.border.width;
+                  const by1 = frontGeom.border.y;
+                  const by2 = frontGeom.border.y + frontGeom.border.height;
+                  return (
+                    <g stroke={bStroke} strokeWidth={0.38}>
+                      {fpBorders.top && <line x1={bx1} y1={by1} x2={bx2} y2={by1} />}
+                      {fpBorders.right && <line x1={bx2} y1={by1} x2={bx2} y2={by2} />}
+                      {fpBorders.bottom && <line x1={bx1} y1={by2} x2={bx2} y2={by2} />}
+                      {fpBorders.left && <line x1={bx1} y1={by1} x2={bx1} y2={by2} />}
+                    </g>
+                  );
+                })()}
 
                 {frontPageMode === 'reference' ? (
                   <>
@@ -532,27 +553,51 @@ export const LiveA4Preview: React.FC<LiveA4PreviewProps> = ({
               </svg>
             ) : (
               /* Inside Section: Zero-Fill Light-Grey Handwriting Guide Preview */
+              (() => {
+                const insideLayout =
+                  currentSection.pageLayout ?? getDefaultPageLayout(currentSection.type);
+                const borders = insideLayout.borders;
+                return (
               <div className="relative w-full h-full pb-8 bg-white">
+                {/* Optional Per-Edge Inside Page Borders */}
+                {(borders.top || borders.right || borders.bottom || borders.left) && (
+                  <div
+                    className="pointer-events-none absolute"
+                    style={{
+                      left: `${(BINDING_MARGIN_MM / A4_WIDTH_MM) * 100}%`,
+                      right: `${(STANDARD_MARGIN_MM / A4_WIDTH_MM) * 100}%`,
+                      top: `${((STANDARD_MARGIN_MM - 3) / A4_HEIGHT_MM) * 100}%`,
+                      bottom: `${(STANDARD_MARGIN_MM / A4_HEIGHT_MM) * 100}%`,
+                      borderTop: borders.top ? `1px solid ${css.border}` : 'none',
+                      borderRight: borders.right ? `1px solid ${css.border}` : 'none',
+                      borderBottom: borders.bottom ? `1px solid ${css.border}` : 'none',
+                      borderLeft: borders.left ? `1px solid ${css.border}` : 'none',
+                    }}
+                  />
+                )}
+
                 {/* Essential 20 mm Left Binding Margin Dashed Line */}
-                <div
-                  className="pointer-events-none absolute top-3 bottom-3 left-0 border-r border-dashed"
-                  style={{
-                    width: `${(BINDING_MARGIN_MM / A4_WIDTH_MM) * 100}%`,
-                    borderColor: css.minorGrid,
-                  }}
-                >
-                  {showAnnotations && (
-                    <span
-                      className="absolute top-2 left-1 text-[8px] font-mono"
-                      style={{ color: css.annotation }}
-                    >
-                      20mm
-                    </span>
-                  )}
-                </div>
+                {!borders.left && (
+                  <div
+                    className="pointer-events-none absolute top-3 bottom-3 left-0 border-r border-dashed"
+                    style={{
+                      width: `${(BINDING_MARGIN_MM / A4_WIDTH_MM) * 100}%`,
+                      borderColor: css.minorGrid,
+                    }}
+                  >
+                    {showAnnotations && (
+                      <span
+                        className="absolute top-2 left-1 text-[8px] font-mono"
+                        style={{ color: css.annotation }}
+                      >
+                        20mm
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 {/* Blank 5x4 mm Section Heading Guide Band at (20 mm, 15 mm) */}
-                {headingLayout && (
+                {insideLayout.showHeading && headingLayout ? (
                   <svg viewBox={`0 0 ${A4_WIDTH_MM} 28`} className="w-full h-auto block">
                     {showAnnotations && (
                       <text
@@ -592,6 +637,8 @@ export const LiveA4Preview: React.FC<LiveA4PreviewProps> = ({
                       strokeDasharray="1.2,1.2"
                     />
                   </svg>
+                ) : (
+                  <div className="h-6" />
                 )}
 
                 {/* Section-Specific Light-Grey Blank Zones */}
@@ -627,54 +674,62 @@ export const LiveA4Preview: React.FC<LiveA4PreviewProps> = ({
                     </>
                   )}
 
-                  {currentSection.type === 'specimen-calculation' && (
-                    <div className="space-y-3">
-                      {Array.from({ length: Math.max(2, currentSection.data.steps.length) }).map(
-                        (_, i) => (
-                          <div
-                            key={i}
-                            className="border rounded overflow-hidden"
-                            style={{ borderColor: css.border }}
-                          >
-                            {showAnnotations && (
-                              <div
-                                className="px-2 py-1 text-[8.5px] border-b"
-                                style={{ borderColor: css.border }}
-                              >
-                                {i + 1}.{' '}
-                                {currentSection.data.steps[i]?.title ||
-                                  `Specimen Calculation ${i + 1}`}
-                              </div>
-                            )}
-                            <div className="text-[8px]">
-                              {[
-                                'Formula',
-                                'Given / Variables & Units',
-                                'Substitution',
-                                'Step-by-Step Working',
-                                'Final Answer & Units',
-                              ].map((slot, sIdx) => (
+                  {currentSection.type === 'specimen-calculation' &&
+                    (insideLayout.sheetPattern !== 'boxes' &&
+                    insideLayout.sheetPattern !== 'default' ? (
+                      <CustomSheetPatternPreview
+                        layout={insideLayout}
+                        css={css}
+                        showAnnotations={showAnnotations}
+                      />
+                    ) : (
+                      <div className="space-y-3">
+                        {Array.from({ length: Math.max(2, currentSection.data.steps.length) }).map(
+                          (_, i) => (
+                            <div
+                              key={i}
+                              className="border rounded overflow-hidden"
+                              style={{ borderColor: css.border }}
+                            >
+                              {showAnnotations && (
                                 <div
-                                  key={slot}
-                                  className="px-2 py-2.5"
-                                  style={{
-                                    borderTop:
-                                      sIdx > 0 ? `1px dashed ${css.secondaryGuide}` : undefined,
-                                  }}
+                                  className="px-2 py-1 text-[8.5px] border-b"
+                                  style={{ borderColor: css.border }}
                                 >
-                                  {showAnnotations && <div>{slot}</div>}
-                                  <div
-                                    className="mt-2 border-b"
-                                    style={{ borderColor: css.primaryGuide }}
-                                  />
+                                  {i + 1}.{' '}
+                                  {currentSection.data.steps[i]?.title ||
+                                    `Specimen Calculation ${i + 1}`}
                                 </div>
-                              ))}
+                              )}
+                              <div className="text-[8px]">
+                                {[
+                                  'Formula',
+                                  'Given / Variables & Units',
+                                  'Substitution',
+                                  'Step-by-Step Working',
+                                  'Final Answer & Units',
+                                ].map((slot, sIdx) => (
+                                  <div
+                                    key={slot}
+                                    className="px-2 py-2.5"
+                                    style={{
+                                      borderTop:
+                                        sIdx > 0 ? `1px dashed ${css.secondaryGuide}` : undefined,
+                                    }}
+                                  >
+                                    {showAnnotations && <div>{slot}</div>}
+                                    <div
+                                      className="mt-2 border-b"
+                                      style={{ borderColor: css.primaryGuide }}
+                                    />
+                                  </div>
+                                ))}
+                              </div>
                             </div>
-                          </div>
-                        )
-                      )}
-                    </div>
-                  )}
+                          )
+                        )}
+                      </div>
+                    ))}
 
                   {currentSection.type === 'tabulation' &&
                     currentSection.data.tables.map((tbl) => (
@@ -687,183 +742,214 @@ export const LiveA4Preview: React.FC<LiveA4PreviewProps> = ({
                       />
                     ))}
 
-                  {currentSection.type === 'graphs' && (
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-2">
-                        {showAnnotations && (
-                          <span className="text-[8.5px]">
-                            Graph Title{' '}
-                            {currentSection.data.graphs[0]?.title
-                              ? `(${currentSection.data.graphs[0].title})`
-                              : ''}
-                            :
-                          </span>
-                        )}
-                        <div className="flex-1 border-b" style={{ borderColor: css.primaryGuide }} />
-                      </div>
-                      <div className="grid grid-cols-12 gap-2 text-[8px]">
-                        <div
-                          className="col-span-7 border p-1.5 rounded space-y-1.5"
-                          style={{ borderColor: css.border }}
-                        >
-                          {showAnnotations && <div>SCALE (1 cm = ...)</div>}
-                          <div className="border-b" style={{ borderColor: css.primaryGuide }} />
-                          <div className="border-b" style={{ borderColor: css.primaryGuide }} />
+                  {currentSection.type === 'graphs' &&
+                    (() => {
+                      const g0 = currentSection.data.graphs[0];
+                      const gCfg = g0?.gridConfig ?? getDefaultGraphGridConfig();
+                      const sq = Math.max(4, Math.min(25, gCfg.squareSizeMm || 10));
+                      const gLeft = gCfg.showAxes ? 14 : 2;
+                      const effX = Math.min(gCfg.squaresX, Math.floor((173 - gLeft) / sq));
+                      const effY = Math.min(gCfg.squaresY, Math.floor(175 / sq));
+                      const gW = effX * sq;
+                      const gH = effY * sq;
+                      const subs = Math.max(1, Math.min(10, gCfg.subdivisions || 5));
+                      const vbW = gLeft + gW + 6;
+                      const vbH = gH + (gCfg.showAxes ? 18 : 6);
+                      return (
+                        <div className="space-y-2">
+                          <div className="flex items-center gap-2">
+                            {showAnnotations && (
+                              <span className="text-[8.5px]">
+                                Graph Title {g0?.title ? `(${g0.title})` : ''}:
+                              </span>
+                            )}
+                            <div className="flex-1 border-b" style={{ borderColor: css.primaryGuide }} />
+                          </div>
+                          {(gCfg.showScaleBox || gCfg.showLegendBox) && (
+                            <div className="grid grid-cols-12 gap-2 text-[8px]">
+                              {gCfg.showScaleBox && (
+                                <div
+                                  className={`${
+                                    gCfg.showLegendBox ? 'col-span-7' : 'col-span-12'
+                                  } border p-1.5 rounded space-y-1.5`}
+                                  style={{ borderColor: css.border }}
+                                >
+                                  {showAnnotations && (
+                                    <div>SCALE (1 sq = {gCfg.squareSizeMm} mm)</div>
+                                  )}
+                                  <div className="border-b" style={{ borderColor: css.primaryGuide }} />
+                                  <div className="border-b" style={{ borderColor: css.primaryGuide }} />
+                                </div>
+                              )}
+                              {gCfg.showLegendBox && (
+                                <div
+                                  className={`${
+                                    gCfg.showScaleBox ? 'col-span-5' : 'col-span-12'
+                                  } border p-1.5 rounded space-y-1.5`}
+                                  style={{ borderColor: css.border }}
+                                >
+                                  {showAnnotations && <div>LEGEND</div>}
+                                  <div className="border-b" style={{ borderColor: css.primaryGuide }} />
+                                  <div className="border-b" style={{ borderColor: css.primaryGuide }} />
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          <svg viewBox={`0 0 ${vbW} ${vbH}`} className="w-full h-auto bg-white">
+                            {Array.from({ length: effX * subs + 1 }).map((_, i) => {
+                              const x = gLeft + (i * sq) / subs;
+                              const isMajor = i % subs === 0;
+                              return (
+                                <line
+                                  key={`vx-${i}`}
+                                  x1={x}
+                                  y1={3}
+                                  x2={x}
+                                  y2={3 + gH}
+                                  stroke={isMajor ? css.primaryGuide : css.minorGrid}
+                                  strokeWidth={isMajor ? 0.35 : 0.16}
+                                />
+                              );
+                            })}
+                            {Array.from({ length: effY * subs + 1 }).map((_, j) => {
+                              const y = 3 + (j * sq) / subs;
+                              const isMajor = j % subs === 0;
+                              return (
+                                <line
+                                  key={`hy-${j}`}
+                                  x1={gLeft}
+                                  y1={y}
+                                  x2={gLeft + gW}
+                                  y2={y}
+                                  stroke={isMajor ? css.primaryGuide : css.minorGrid}
+                                  strokeWidth={isMajor ? 0.35 : 0.16}
+                                />
+                              );
+                            })}
+                            {gCfg.showAxes && (
+                              <>
+                                <line
+                                  x1={gLeft}
+                                  y1={3 + gH}
+                                  x2={gLeft + gW + 2}
+                                  y2={3 + gH}
+                                  stroke={css.border}
+                                  strokeWidth={0.65}
+                                />
+                                <line
+                                  x1={gLeft}
+                                  y1={3 + gH}
+                                  x2={gLeft}
+                                  y2={1}
+                                  stroke={css.border}
+                                  strokeWidth={0.65}
+                                />
+                                {showAnnotations && (
+                                  <>
+                                    <text
+                                      x={gLeft + gW / 2}
+                                      y={3 + gH + 9}
+                                      textAnchor="middle"
+                                      fontSize={3.4}
+                                      fill={css.annotation}
+                                    >
+                                      X-Axis: {g0?.xAxisLabel || 'Label'}{' '}
+                                      {g0?.xAxisUnit ? `(${g0.xAxisUnit})` : ''}
+                                    </text>
+                                    <text
+                                      x={5}
+                                      y={3 + gH / 2}
+                                      textAnchor="middle"
+                                      fontSize={3.4}
+                                      fill={css.annotation}
+                                      transform={`rotate(-90 5 ${3 + gH / 2})`}
+                                    >
+                                      Y-Axis: {g0?.yAxisLabel || 'Label'}{' '}
+                                      {g0?.yAxisUnit ? `(${g0.yAxisUnit})` : ''}
+                                    </text>
+                                  </>
+                                )}
+                              </>
+                            )}
+                          </svg>
                         </div>
-                        <div
-                          className="col-span-5 border p-1.5 rounded space-y-1.5"
-                          style={{ borderColor: css.border }}
-                        >
-                          {showAnnotations && <div>LEGEND</div>}
-                          <div className="border-b" style={{ borderColor: css.primaryGuide }} />
-                          <div className="border-b" style={{ borderColor: css.primaryGuide }} />
-                        </div>
-                      </div>
-                      {/* Light-Grey Vector Engineering Graph Grid */}
-                      <svg viewBox="0 0 165 165" className="w-full h-auto bg-white">
-                        {Array.from({ length: 73 }).map((_, i) => {
-                          const x = 15 + i * 2;
-                          const isMajor = i % 5 === 0;
-                          return (
-                            <line
-                              key={`vx-${i}`}
-                              x1={x}
-                              y1={5}
-                              x2={x}
-                              y2={145}
-                              stroke={isMajor ? css.primaryGuide : css.minorGrid}
-                              strokeWidth={isMajor ? 0.35 : 0.16}
-                            />
-                          );
-                        })}
-                        {Array.from({ length: 71 }).map((_, i) => {
-                          const y = 5 + i * 2;
-                          const isMajor = i % 5 === 0;
-                          return (
-                            <line
-                              key={`hy-${i}`}
-                              x1={15}
-                              y1={y}
-                              x2={159}
-                              y2={y}
-                              stroke={isMajor ? css.primaryGuide : css.minorGrid}
-                              strokeWidth={isMajor ? 0.35 : 0.16}
-                            />
-                          );
-                        })}
-                        <line
-                          x1={15}
-                          y1={145}
-                          x2={161}
-                          y2={145}
-                          stroke={css.border}
-                          strokeWidth={0.65}
-                        />
-                        <line
-                          x1={15}
-                          y1={145}
-                          x2={15}
-                          y2={3}
-                          stroke={css.border}
-                          strokeWidth={0.65}
-                        />
-                        {showAnnotations && (
-                          <>
-                            <text
-                              x={87}
-                              y={157}
-                              textAnchor="middle"
-                              fontSize={3.6}
-                              fill={css.annotation}
-                            >
-                              X-Axis: {currentSection.data.graphs[0]?.xAxisLabel || 'Label'}{' '}
-                              {currentSection.data.graphs[0]?.xAxisUnit
-                                ? `(${currentSection.data.graphs[0].xAxisUnit})`
-                                : ''}
-                            </text>
-                            <text
-                              x={6}
-                              y={75}
-                              textAnchor="middle"
-                              fontSize={3.6}
-                              fill={css.annotation}
-                              transform="rotate(-90 6 75)"
-                            >
-                              Y-Axis: {currentSection.data.graphs[0]?.yAxisLabel || 'Label'}{' '}
-                              {currentSection.data.graphs[0]?.yAxisUnit
-                                ? `(${currentSection.data.graphs[0].yAxisUnit})`
-                                : ''}
-                            </text>
-                          </>
-                        )}
-                      </svg>
-                    </div>
-                  )}
+                      );
+                    })()}
 
                   {currentSection.type === 'calculations' && (
-                    <div className="space-y-1.5">
-                      {showAnnotations && (
-                        <div className="text-[8.5px]">
-                          5 mm light-grey working grid ({palette.blackPercent}% black):
-                        </div>
-                      )}
-                      <div
-                        className="w-full h-[380px] border"
-                        style={{
-                          borderColor: css.primaryGuide,
-                          backgroundImage: `linear-gradient(to right, ${css.minorGrid} 1px, transparent 1px), linear-gradient(to bottom, ${css.minorGrid} 1px, transparent 1px)`,
-                          backgroundSize: '14px 14px',
-                        }}
-                      />
-                    </div>
+                    <CustomSheetPatternPreview
+                      layout={{
+                        ...insideLayout,
+                        sheetPattern:
+                          insideLayout.sheetPattern === 'default'
+                            ? 'squares'
+                            : insideLayout.sheetPattern,
+                      }}
+                      css={css}
+                      showAnnotations={showAnnotations}
+                    />
                   )}
 
-                  {currentSection.type === 'results' && (
-                    <div className="space-y-3">
-                      <LightGreyPreviewTable
-                        table={{
-                          id: 'res-prev',
-                          title: 'Experimental vs. Theoretical Results',
-                          columns: [
-                            { id: 'c1', label: 'Parameter', unit: '', group: 'none', widthWeight: 2 },
-                            { id: 'c2', label: 'Exp.', unit: '', group: 'none', widthWeight: 1 },
-                            { id: 'c3', label: 'Theo.', unit: '', group: 'none', widthWeight: 1 },
-                            { id: 'c4', label: 'Unit', unit: '', group: 'none', widthWeight: 0.8 },
-                            { id: 'c5', label: '% Diff', unit: '%', group: 'none', widthWeight: 1 },
-                          ],
-                          rows: Array.from({ length: 5 }, () => ['', '', '', '', '']),
-                        }}
-                        minRows={5}
+                  {currentSection.type === 'results' &&
+                    (insideLayout.sheetPattern !== 'default' ? (
+                      <CustomSheetPatternPreview
+                        layout={insideLayout}
                         css={css}
                         showAnnotations={showAnnotations}
                       />
-                      <LightGreyRuledLines
-                        count={6}
-                        label="Result Statements:"
+                    ) : (
+                      <div className="space-y-3">
+                        <LightGreyPreviewTable
+                          table={{
+                            id: 'res-prev',
+                            title: 'Experimental vs. Theoretical Results',
+                            columns: [
+                              { id: 'c1', label: 'Parameter', unit: '', group: 'none', widthWeight: 2 },
+                              { id: 'c2', label: 'Exp.', unit: '', group: 'none', widthWeight: 1 },
+                              { id: 'c3', label: 'Theo.', unit: '', group: 'none', widthWeight: 1 },
+                              { id: 'c4', label: 'Unit', unit: '', group: 'none', widthWeight: 0.8 },
+                              { id: 'c5', label: '% Diff', unit: '%', group: 'none', widthWeight: 1 },
+                            ],
+                            rows: Array.from({ length: 5 }, () => ['', '', '', '', '']),
+                          }}
+                          minRows={5}
+                          css={css}
+                          showAnnotations={showAnnotations}
+                        />
+                        <LightGreyRuledLines
+                          count={6}
+                          label="Result Statements:"
+                          css={css}
+                          showAnnotations={showAnnotations}
+                        />
+                      </div>
+                    ))}
+
+                  {currentSection.type === 'discussion' &&
+                    (insideLayout.sheetPattern !== 'default' ? (
+                      <CustomSheetPatternPreview
+                        layout={insideLayout}
                         css={css}
                         showAnnotations={showAnnotations}
                       />
-                    </div>
-                  )}
-
-                  {currentSection.type === 'discussion' && (
-                    <div className="space-y-3">
-                      {Array.from({ length: Math.max(3, currentSection.data.items.length) }).map(
-                        (_, i) => (
-                          <LightGreyRuledLines
-                            key={i}
-                            count={4}
-                            label={
-                              currentSection.data.items[i]?.question.trim() ||
-                              `Question ${i + 1}:`
-                            }
-                            css={css}
-                            showAnnotations={showAnnotations}
-                          />
-                        )
-                      )}
-                    </div>
-                  )}
+                    ) : (
+                      <div className="space-y-3">
+                        {Array.from({ length: Math.max(3, currentSection.data.items.length) }).map(
+                          (_, i) => (
+                            <LightGreyRuledLines
+                              key={i}
+                              count={4}
+                              label={
+                                currentSection.data.items[i]?.question.trim() ||
+                                `Question ${i + 1}:`
+                              }
+                              css={css}
+                              showAnnotations={showAnnotations}
+                            />
+                          )
+                        )}
+                      </div>
+                    ))}
 
                   {currentSection.type === 'references' && (
                     <div className="space-y-2.5">
@@ -881,18 +967,43 @@ export const LiveA4Preview: React.FC<LiveA4PreviewProps> = ({
                     </div>
                   )}
 
-                  {(currentSection.type === 'lab-sheets' ||
-                    currentSection.type === 'coursework-submission' ||
-                    currentSection.type === 'custom') && (
-                    <LightGreyRuledLines
-                      count={14}
-                      label={currentSection.data.subtitle || 'Writing Guide:'}
+                  {currentSection.type === 'scratch' && (
+                    <CustomSheetPatternPreview
+                      pattern={
+                        insideLayout.sheetPattern === 'default'
+                          ? 'ruled'
+                          : insideLayout.sheetPattern
+                      }
+                      layout={insideLayout}
                       css={css}
                       showAnnotations={showAnnotations}
+                      label={currentSection.data.notes || currentSection.title || 'Scratch / Rough Work'}
                     />
                   )}
+
+                  {(currentSection.type === 'lab-sheets' ||
+                    currentSection.type === 'coursework-submission' ||
+                    currentSection.type === 'custom') &&
+                    (insideLayout.sheetPattern !== 'default' ? (
+                      <CustomSheetPatternPreview
+                        pattern={insideLayout.sheetPattern}
+                        layout={insideLayout}
+                        css={css}
+                        showAnnotations={showAnnotations}
+                        label={currentSection.data.subtitle || currentSection.title}
+                      />
+                    ) : (
+                      <LightGreyRuledLines
+                        count={14}
+                        label={currentSection.data.subtitle || 'Writing Guide:'}
+                        css={css}
+                        showAnnotations={showAnnotations}
+                      />
+                    ))}
                 </div>
               </div>
+              );
+              })()
             )}
           </div>
         )}
@@ -974,3 +1085,143 @@ const LightGreyRuledLines: React.FC<{
     </div>
   </div>
 );
+
+const CustomSheetPatternPreview: React.FC<{
+  pattern?: import('../../types/report').SheetPattern;
+  layout: import('../../types/report').PageLayoutConfig;
+  css: import('../../engine/pdf/greyPalette').GreyGuidePalette['css'];
+  showAnnotations: boolean;
+  label?: string;
+}> = ({ pattern: patternProp, layout, css, showAnnotations, label }) => {
+  const pattern = patternProp ?? layout.sheetPattern;
+  if (pattern === 'blank') {
+    return (
+      <div className="min-h-[260px] flex flex-col justify-between">
+        {showAnnotations && (
+          <div className="text-[8.5px]" style={{ color: css.annotation }}>
+            {label || 'Blank Sheet (no ruling lines)'}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (pattern === 'ruled') {
+    const rows = Math.max(4, Math.min(40, layout.ruledRows ?? 22));
+    const spacingPx = Math.max(8, Math.min(26, (layout.ruleSpacingMm ?? 9) * 1.9));
+    return (
+      <div className="space-y-1.5">
+        {showAnnotations && label && (
+          <div className="text-[8.5px]" style={{ color: css.annotation }}>
+            {label} · {rows} ruled rows ({layout.ruleSpacingMm ?? 9} mm)
+          </div>
+        )}
+        <div className="pt-1">
+          {Array.from({ length: rows }).map((_, i) => (
+            <div
+              key={i}
+              className="border-b"
+              style={{ borderColor: css.primaryGuide, height: `${spacingPx}px` }}
+            />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (pattern === 'squares') {
+    const cols = Math.max(4, Math.min(36, layout.gridCols ?? 20));
+    const rows = Math.max(4, Math.min(44, layout.gridRows ?? 24));
+    const sqMm = layout.squareSizeMm ?? 5;
+    const cellPx = Math.max(6, Math.min(24, sqMm * 1.9));
+    const totalW = cols * cellPx;
+    const totalH = rows * cellPx;
+    return (
+      <div className="space-y-1.5">
+        {showAnnotations && (
+          <div className="text-[8.5px]" style={{ color: css.annotation }}>
+            {label ? `${label} · ` : ''}
+            {cols}×{rows} squares ({sqMm} mm)
+          </div>
+        )}
+        <div className="overflow-hidden">
+          <svg
+            viewBox={`0 0 ${totalW} ${totalH}`}
+            className="w-full max-h-[340px]"
+            preserveAspectRatio="xMidYMin meet"
+          >
+            {Array.from({ length: cols + 1 }).map((_, c) => (
+              <line
+                key={`v-${c}`}
+                x1={c * cellPx}
+                y1={0}
+                x2={c * cellPx}
+                y2={totalH}
+                stroke={c % 5 === 0 ? css.secondaryGuide : css.minorGrid}
+                strokeWidth={c % 5 === 0 ? 0.8 : 0.45}
+              />
+            ))}
+            {Array.from({ length: rows + 1 }).map((_, r) => (
+              <line
+                key={`h-${r}`}
+                x1={0}
+                y1={r * cellPx}
+                x2={totalW}
+                y2={r * cellPx}
+                stroke={r % 5 === 0 ? css.secondaryGuide : css.minorGrid}
+                strokeWidth={r % 5 === 0 ? 0.8 : 0.45}
+              />
+            ))}
+          </svg>
+        </div>
+      </div>
+    );
+  }
+
+  if (pattern === 'dots') {
+    const cols = Math.max(4, Math.min(32, layout.gridCols ?? 20));
+    const rows = Math.max(4, Math.min(40, layout.gridRows ?? 24));
+    const sqMm = layout.squareSizeMm ?? 5;
+    const cellPx = Math.max(7, Math.min(24, sqMm * 1.9));
+    const totalW = cols * cellPx;
+    const totalH = rows * cellPx;
+    return (
+      <div className="space-y-1.5">
+        {showAnnotations && (
+          <div className="text-[8.5px]" style={{ color: css.annotation }}>
+            {label ? `${label} · ` : ''}
+            {cols}×{rows} dot grid ({sqMm} mm)
+          </div>
+        )}
+        <div className="overflow-hidden">
+          <svg
+            viewBox={`0 0 ${totalW} ${totalH}`}
+            className="w-full max-h-[340px]"
+            preserveAspectRatio="xMidYMin meet"
+          >
+            {Array.from({ length: rows + 1 }).map((_, r) =>
+              Array.from({ length: cols + 1 }).map((__, c) => (
+                <circle
+                  key={`d-${r}-${c}`}
+                  cx={c * cellPx}
+                  cy={r * cellPx}
+                  r={0.9}
+                  fill={css.primaryGuide}
+                />
+              )),
+            )}
+          </svg>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <LightGreyRuledLines
+      count={14}
+      label={label || 'Writing Guide:'}
+      css={css}
+      showAnnotations={showAnnotations}
+    />
+  );
+};

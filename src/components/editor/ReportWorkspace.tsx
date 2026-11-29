@@ -42,6 +42,8 @@ import { ResultsEditor } from './sections/ResultsEditor';
 import { DiscussionEditor } from './sections/DiscussionEditor';
 import { ReferencesEditor } from './sections/ReferencesEditor';
 import { OptionalSectionEditor } from './sections/OptionalSectionEditor';
+import { ScratchSheetEditor } from './sections/ScratchSheetEditor';
+import { PageLayoutControls } from './PageLayoutControls';
 import { LiveA4Preview } from '../preview/LiveA4Preview';
 import { ExportModal } from '../export/ExportModal';
 import { BrandLogo } from '../common/BrandLogo';
@@ -68,6 +70,7 @@ const ADDABLE_SECTIONS: { type: SectionType; label: string }[] = [
   { type: 'results', label: 'Results' },
   { type: 'discussion', label: 'Discussion' },
   { type: 'references', label: 'References' },
+  { type: 'scratch', label: 'Scratch / Rough Work Page' },
   { type: 'custom', label: 'Custom Section' },
 ];
 
@@ -530,6 +533,15 @@ export const ReportWorkspace: React.FC<ReportWorkspaceProps> = ({
                 )}
               </div>
 
+              {/* Per-Page Layout, Border Lines & Sheet Style Controls */}
+              <PageLayoutControls
+                sectionType={activeSection.type}
+                layout={activeSection.pageLayout}
+                onChange={(pageLayout) =>
+                  updateSection(activeSection.id, (s) => ({ ...s, pageLayout }))
+                }
+              />
+
               {/* Section-specific Editor */}
               {activeSection.type === 'front-page' && (
                 <FrontPageEditor
@@ -654,6 +666,21 @@ export const ReportWorkspace: React.FC<ReportWorkspaceProps> = ({
                     updateSection(activeSection.id, (s) =>
                       s.type === 'references' ? { ...s, data } : s
                     )
+                  }
+                />
+              )}
+
+              {activeSection.type === 'scratch' && (
+                <ScratchSheetEditor
+                  data={activeSection.data}
+                  layout={activeSection.pageLayout}
+                  onChange={(data) =>
+                    updateSection(activeSection.id, (s) =>
+                      s.type === 'scratch' ? { ...s, data } : s
+                    )
+                  }
+                  onLayoutChange={(pageLayout) =>
+                    updateSection(activeSection.id, (s) => ({ ...s, pageLayout }))
                   }
                 />
               )}

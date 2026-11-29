@@ -140,6 +140,15 @@ export function getSectionCompletion(
       };
     }
 
+    case 'scratch': {
+      const hasNotes = section.data.notes.trim().length > 0;
+      return {
+        completed: true,
+        percent: 100,
+        summary: hasNotes ? 'Scratch sheet (notes added)' : 'Custom scratch sheet',
+      };
+    }
+
     default: {
       const hasContent =
         section.data.notes.trim().length > 0 ||

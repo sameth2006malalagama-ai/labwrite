@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
 import {
+  createEmptySection,
   createReportFromTemplate,
+  getDefaultGraphGridConfig,
+  getDefaultPageLayout,
   PLANE_TRUSS_TEMPLATE,
 } from '../../templates/builtInTemplates';
 import {
@@ -119,5 +122,121 @@ describe('Light-Grey Handwritten A4 Guide PDF Generator (pdf-lib)', () => {
       // Typed vector lettering strokes increase the PDF stream size over blank-only guides
       expect(withTopics.byteLength).toBeGreaterThan(blankGuide.byteLength);
     }
+  });
+
+  it('supports per-edge border toggles on front page and inside pages', async () => {
+    const withBorders = buildReport();
+    const withoutBorders = buildReport();
+
+    for (const section of withoutBorders.sections) {
+      section.pageLayout = {
+        ...getDefaultPageLayout(section.type),
+        borders: { top: false, right: false, bottom: false, left: false },
+      };
+    }
+
+    const pdfWithBorders = await generateLabReportPdf(withBorders, {
+      scope: 'full',
+      visibilityMode: 'normal',
+    });
+    const pdfWithoutBorders = await generateLabReportPdf(withoutBorders, {
+      scope: 'full',
+      visibilityMode: 'normal',
+    });
+
+    const loaded = await PDFDocument.load(pdfWithoutBorders);
+    expect(loaded.getPageCount()).toBeGreaterThanOrEqual(9);
+    // Omitting all four border edges reduces the PDF stream size
+    expect(pdfWithoutBorders.byteLength).toBeLessThan(pdfWithBorders.byteLength);
+  });
+
+  it('exports custom graph grid dimensions and custom calculation sheet patterns', async () => {
+    const report = buildReport();
+    const graphsSection = report.sections.find((s) => s.type === 'graphs');
+    if (graphsSection && graphsSection.type === 'graphs' && graphsSection.data.graphs[0]) {
+      graphsSection.data.graphs[0].gridConfig = {
+        ...getDefaultGraphGridConfig(),
+        squaresX: 10,
+        squaresY: 12,
+        squareSizeMm: 10,
+        subdivisions: 2,
+        showScaleBox: false,
+        showLegendBox: false,
+        showAxes: true,
+      };
+    }
+
+    const calcSection = report.sections.find((s) => s.type === 'calculations');
+    if (calcSection && calcSection.type === 'calculations') {
+      calcSection.pageLayout = {
+        ...getDefaultPageLayout('calculations'),
+        sheetPattern: 'squares',
+        gridCols: 16,
+        gridRows: 20,
+        squareSizeMm: 5,
+      };
+    }
+
+    const customPdf = await generateLabReportPdf(report, {
+      scope: 'full',
+      visibilityMode: 'normal',
+    });
+    const loadedCustom = await PDFDocument.load(customPdf);
+    expect(loadedCustom.getPageCount()).toBeGreaterThanOrEqual(9);
+
+    if (calcSection && calcSection.type === 'calculations') {
+      calcSection.pageLayout = {
+        ...getDefaultPageLayout('calculations'),
+        sheetPattern: 'ruled',
+        ruledRows: 20,
+        ruleSpacingMm: 9,
+      };
+    }
+    const ruledPdf = await generateLabReportPdf(report, {
+      scope: 'full',
+      visibilityMode: 'normal',
+    });
+    expect((await PDFDocument.load(ruledPdf)).getPageCount()).toBeGreaterThanOrEqual(9);
+
+    if (calcSection && calcSection.type === 'calculations') {
+      calcSection.pageLayout = {
+        ...getDefaultPageLayout('calculations'),
+        sheetPattern: 'blank',
+        showHeading: false,
+      };
+    }
+    const blankCalcPdf = await generateLabReportPdf(report, {
+      scope: 'full',
+      visibilityMode: 'normal',
+    });
+    expect(blankCalcPdf.byteLength).toBeLessThan(customPdf.byteLength);
+  });
+
+  it('exports a newly added scratch / rough work section', async () => {
+    const baseReport = buildReport();
+    const basePdf = await generateLabReportPdf(baseReport, {
+      scope: 'full',
+      visibilityMode: 'normal',
+    });
+    const basePages = (await PDFDocument.load(basePdf)).getPageCount();
+
+    const withScratch = buildReport();
+    const scratchSection = createEmptySection('scratch', 'Scratch Sheet', false);
+    scratchSection.pageLayout = {
+      ...getDefaultPageLayout('scratch'),
+      sheetPattern: 'squares',
+      gridCols: 15,
+      gridRows: 20,
+      squareSizeMm: 10,
+      borders: { top: true, right: false, bottom: true, left: false },
+    };
+    withScratch.sections.push(scratchSection);
+
+    const scratchPdf = await generateLabReportPdf(withScratch, {
+      scope: 'full',
+      visibilityMode: 'normal',
+    });
+    const scratchPages = (await PDFDocument.load(scratchPdf)).getPageCount();
+    expect(scratchPages).toBe(basePages + 1);
   });
 });
