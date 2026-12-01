@@ -137,6 +137,7 @@ export const LiveA4Preview: React.FC<LiveA4PreviewProps> = ({
 
   const pageWidthPx = Math.round((560 * zoom) / 100);
   const pageHeightPx = Math.round((pageWidthPx * A4_HEIGHT_MM) / A4_WIDTH_MM);
+  const pxPerMm = pageWidthPx / A4_WIDTH_MM;
 
   const studentSlotLabels = [
     'Name (5×4mm)',
@@ -1042,6 +1043,7 @@ export const LiveA4Preview: React.FC<LiveA4PreviewProps> = ({
                       layout={insideLayout}
                       css={css}
                       showAnnotations={showAnnotations}
+                      pxPerMm={pxPerMm}
                       label={currentSection.data.notes || currentSection.title || 'Scratch / Rough Work'}
                     />
                   )}
@@ -1055,14 +1057,16 @@ export const LiveA4Preview: React.FC<LiveA4PreviewProps> = ({
                         layout={insideLayout}
                         css={css}
                         showAnnotations={showAnnotations}
+                        pxPerMm={pxPerMm}
                         label={currentSection.data.subtitle || currentSection.title}
                       />
                     ) : (
                       <LightGreyRuledLines
-                        count={14}
+                        count={26}
                         label={currentSection.data.subtitle || 'Writing Guide:'}
                         css={css}
                         showAnnotations={showAnnotations}
+                        pxPerMm={pxPerMm}
                       />
                     ))}
                     </>
@@ -1152,32 +1156,44 @@ const LightGreyRuledLines: React.FC<{
   label: string;
   css: import('../../engine/pdf/greyPalette').GreyGuidePalette['css'];
   showAnnotations: boolean;
-}> = ({ count, label, css, showAnnotations }) => (
-  <div className="space-y-1.5">
-    {showAnnotations && (
-      <div className="text-[8.5px]" style={{ color: css.annotation }}>
-        {label}
+  pxPerMm?: number;
+}> = ({ count, label, css, showAnnotations, pxPerMm = 2.26 }) => {
+  const rowHeightPx = Math.max(10, 8.5 * pxPerMm);
+  return (
+    <div className="space-y-1">
+      {showAnnotations && (
+        <div className="text-[8.5px]" style={{ color: css.annotation }}>
+          {label}
+        </div>
+      )}
+      <div className="pt-0.5">
+        {Array.from({ length: count }).map((_, i) => (
+          <div
+            key={i}
+            className="border-b"
+            style={{ borderColor: css.primaryGuide, height: `${rowHeightPx}px` }}
+          />
+        ))}
       </div>
-    )}
-    <div className="space-y-3.5 pt-1">
-      {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="border-b" style={{ borderColor: css.primaryGuide }} />
-      ))}
     </div>
-  </div>
-);
+  );
+};
 
 const CustomSheetPatternPreview: React.FC<{
   pattern?: import('../../types/report').SheetPattern;
   layout: import('../../types/report').PageLayoutConfig;
   css: import('../../engine/pdf/greyPalette').GreyGuidePalette['css'];
   showAnnotations: boolean;
+  pxPerMm?: number;
   label?: string;
-}> = ({ pattern: patternProp, layout, css, showAnnotations, label }) => {
+}> = ({ pattern: patternProp, layout, css, showAnnotations, pxPerMm = 2.26, label }) => {
   const pattern = patternProp ?? layout.sheetPattern;
+  const availWidthMm = A4_WIDTH_MM - BINDING_MARGIN_MM - STANDARD_MARGIN_MM; // 175 mm
+  const availHeightMm = A4_HEIGHT_MM - (layout.showHeading ? 28 : 16) - STANDARD_MARGIN_MM; // ~254 mm
+
   if (pattern === 'blank') {
     return (
-      <div className="min-h-[260px] flex flex-col justify-between">
+      <div className="flex flex-col justify-between" style={{ minHeight: `${availHeightMm * pxPerMm}px` }}>
         {showAnnotations && (
           <div className="text-[8.5px]" style={{ color: css.annotation }}>
             {label || 'Blank Sheet (no ruling lines)'}
@@ -1188,16 +1204,21 @@ const CustomSheetPatternPreview: React.FC<{
   }
 
   if (pattern === 'ruled') {
-    const rows = Math.max(4, Math.min(40, layout.ruledRows ?? 22));
-    const spacingPx = Math.max(8, Math.min(26, (layout.ruleSpacingMm ?? 9) * 1.9));
+    const spacingMm = Math.max(4, layout.ruleSpacingMm || 8.5);
+    const maxFittingRows = Math.max(4, Math.floor((availHeightMm - 6) / spacingMm));
+    const rows =
+      layout.ruledRows && layout.ruledRows > 0
+        ? Math.min(45, layout.ruledRows)
+        : maxFittingRows;
+    const spacingPx = spacingMm * pxPerMm;
     return (
-      <div className="space-y-1.5">
+      <div className="space-y-1">
         {showAnnotations && label && (
           <div className="text-[8.5px]" style={{ color: css.annotation }}>
-            {label} · {rows} ruled rows ({layout.ruleSpacingMm ?? 9} mm)
+            {label} · {rows} ruled rows ({spacingMm} mm)
           </div>
         )}
-        <div className="pt-1">
+        <div className="pt-0.5">
           {Array.from({ length: rows }).map((_, i) => (
             <div
               key={i}
@@ -1211,14 +1232,17 @@ const CustomSheetPatternPreview: React.FC<{
   }
 
   if (pattern === 'squares') {
-    const cols = Math.max(4, Math.min(36, layout.gridCols ?? 20));
-    const rows = Math.max(4, Math.min(44, layout.gridRows ?? 24));
-    const sqMm = layout.squareSizeMm ?? 5;
-    const cellPx = Math.max(6, Math.min(24, sqMm * 1.9));
-    const totalW = cols * cellPx;
-    const totalH = rows * cellPx;
+    const sqMm = Math.max(2, layout.squareSizeMm || 5);
+    const autoCols = Math.max(4, Math.floor(availWidthMm / sqMm));
+    const autoRows = Math.max(4, Math.floor((availHeightMm - 6) / sqMm));
+    const cols =
+      layout.gridCols && layout.gridCols > 0 ? Math.min(autoCols, layout.gridCols) : autoCols;
+    const rows =
+      layout.gridRows && layout.gridRows > 0 ? Math.min(autoRows, layout.gridRows) : autoRows;
+    const totalWMm = cols * sqMm;
+    const totalHMm = rows * sqMm;
     return (
-      <div className="space-y-1.5">
+      <div className="space-y-1">
         {showAnnotations && (
           <div className="text-[8.5px]" style={{ color: css.annotation }}>
             {label ? `${label} · ` : ''}
@@ -1227,30 +1251,30 @@ const CustomSheetPatternPreview: React.FC<{
         )}
         <div className="overflow-hidden">
           <svg
-            viewBox={`0 0 ${totalW} ${totalH}`}
-            className="w-full max-h-[340px]"
-            preserveAspectRatio="xMidYMin meet"
+            viewBox={`0 0 ${totalWMm} ${totalHMm}`}
+            style={{ width: `${totalWMm * pxPerMm}px`, height: `${totalHMm * pxPerMm}px` }}
+            className="max-w-full block"
           >
             {Array.from({ length: cols + 1 }).map((_, c) => (
               <line
                 key={`v-${c}`}
-                x1={c * cellPx}
+                x1={c * sqMm}
                 y1={0}
-                x2={c * cellPx}
-                y2={totalH}
+                x2={c * sqMm}
+                y2={totalHMm}
                 stroke={c % 5 === 0 ? css.secondaryGuide : css.minorGrid}
-                strokeWidth={c % 5 === 0 ? 0.8 : 0.45}
+                strokeWidth={c % 5 === 0 ? 0.35 : 0.18}
               />
             ))}
             {Array.from({ length: rows + 1 }).map((_, r) => (
               <line
                 key={`h-${r}`}
                 x1={0}
-                y1={r * cellPx}
-                x2={totalW}
-                y2={r * cellPx}
+                y1={r * sqMm}
+                x2={totalWMm}
+                y2={r * sqMm}
                 stroke={r % 5 === 0 ? css.secondaryGuide : css.minorGrid}
-                strokeWidth={r % 5 === 0 ? 0.8 : 0.45}
+                strokeWidth={r % 5 === 0 ? 0.35 : 0.18}
               />
             ))}
           </svg>
@@ -1260,14 +1284,17 @@ const CustomSheetPatternPreview: React.FC<{
   }
 
   if (pattern === 'dots') {
-    const cols = Math.max(4, Math.min(32, layout.gridCols ?? 20));
-    const rows = Math.max(4, Math.min(40, layout.gridRows ?? 24));
-    const sqMm = layout.squareSizeMm ?? 5;
-    const cellPx = Math.max(7, Math.min(24, sqMm * 1.9));
-    const totalW = cols * cellPx;
-    const totalH = rows * cellPx;
+    const sqMm = Math.max(2, layout.squareSizeMm || 5);
+    const autoCols = Math.max(4, Math.floor(availWidthMm / sqMm));
+    const autoRows = Math.max(4, Math.floor((availHeightMm - 6) / sqMm));
+    const cols =
+      layout.gridCols && layout.gridCols > 0 ? Math.min(autoCols, layout.gridCols) : autoCols;
+    const rows =
+      layout.gridRows && layout.gridRows > 0 ? Math.min(autoRows, layout.gridRows) : autoRows;
+    const totalWMm = cols * sqMm;
+    const totalHMm = rows * sqMm;
     return (
-      <div className="space-y-1.5">
+      <div className="space-y-1">
         {showAnnotations && (
           <div className="text-[8.5px]" style={{ color: css.annotation }}>
             {label ? `${label} · ` : ''}
@@ -1276,17 +1303,17 @@ const CustomSheetPatternPreview: React.FC<{
         )}
         <div className="overflow-hidden">
           <svg
-            viewBox={`0 0 ${totalW} ${totalH}`}
-            className="w-full max-h-[340px]"
-            preserveAspectRatio="xMidYMin meet"
+            viewBox={`0 0 ${totalWMm} ${totalHMm}`}
+            style={{ width: `${totalWMm * pxPerMm}px`, height: `${totalHMm * pxPerMm}px` }}
+            className="max-w-full block"
           >
             {Array.from({ length: rows + 1 }).map((_, r) =>
               Array.from({ length: cols + 1 }).map((__, c) => (
                 <circle
                   key={`d-${r}-${c}`}
-                  cx={c * cellPx}
-                  cy={r * cellPx}
-                  r={0.9}
+                  cx={c * sqMm}
+                  cy={r * sqMm}
+                  r={0.38}
                   fill={css.primaryGuide}
                 />
               )),
@@ -1299,10 +1326,11 @@ const CustomSheetPatternPreview: React.FC<{
 
   return (
     <LightGreyRuledLines
-      count={14}
+      count={26}
       label={label || 'Writing Guide:'}
       css={css}
       showAnnotations={showAnnotations}
+      pxPerMm={pxPerMm}
     />
   );
 };

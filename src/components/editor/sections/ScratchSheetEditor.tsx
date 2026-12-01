@@ -26,10 +26,10 @@ const SCRATCH_PRESETS: {
     patch: { sheetPattern: 'blank', showHeading: true },
   },
   {
-    id: 'ruled-24',
-    label: 'Ruled Sheet (24 Rows)',
-    desc: 'Standard 8.5 mm lined writing sheet',
-    patch: { sheetPattern: 'ruled', ruledRows: 24, ruleSpacingMm: 8.5, showHeading: true },
+    id: 'ruled-28',
+    label: 'Ruled Sheet (Full A4)',
+    desc: 'Full-page 8.5 mm lined writing sheet (28 rows)',
+    patch: { sheetPattern: 'ruled', ruledRows: 28, ruleSpacingMm: 8.5, showHeading: true },
   },
   {
     id: 'squares-5mm',

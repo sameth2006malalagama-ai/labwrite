@@ -41,7 +41,7 @@ export function getDefaultPageLayout(type: SectionType): PageLayoutConfig {
     squareSizeMm: 5,
     gridRows: 0,
     gridCols: 0,
-    ruledRows: 22,
+    ruledRows: 28,
     ruleSpacingMm: 8.5,
   };
 }
