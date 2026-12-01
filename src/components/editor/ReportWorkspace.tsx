@@ -97,6 +97,7 @@ export const ReportWorkspace: React.FC<ReportWorkspaceProps> = ({
   const [saveTplModalOpen, setSaveTplModalOpen] = useState<boolean>(false);
   const [tplName, setTplName] = useState<string>('');
   const [tplSavedToast, setTplSavedToast] = useState<boolean>(false);
+  const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
 
   const activeSection =
     report.sections.find((s) => s.id === activeSectionId) ?? report.sections[0];
@@ -674,6 +675,8 @@ export const ReportWorkspace: React.FC<ReportWorkspaceProps> = ({
                 <ScratchSheetEditor
                   data={activeSection.data}
                   layout={activeSection.pageLayout}
+                  selectedElementId={selectedElementId}
+                  onSelectElement={setSelectedElementId}
                   onChange={(data) =>
                     updateSection(activeSection.id, (s) =>
                       s.type === 'scratch' ? { ...s, data } : s
@@ -690,6 +693,9 @@ export const ReportWorkspace: React.FC<ReportWorkspaceProps> = ({
                 activeSection.type === 'custom') && (
                 <OptionalSectionEditor
                   data={activeSection.data}
+                  enableFreeformCanvas={activeSection.type === 'custom'}
+                  selectedElementId={selectedElementId}
+                  onSelectElement={setSelectedElementId}
                   onChange={(data) =>
                     updateSection(activeSection.id, (s) =>
                       s.type === 'lab-sheets' ||
@@ -714,11 +720,27 @@ export const ReportWorkspace: React.FC<ReportWorkspaceProps> = ({
           <LiveA4Preview
             report={report}
             activeSectionId={activeSection?.id ?? ''}
-            onSelectSection={(id) => setActiveSectionId(id)}
+            onSelectSection={(id) => {
+              setActiveSectionId(id);
+              setSelectedElementId(null);
+            }}
             visibilityMode={visibilityMode}
             onVisibilityModeChange={setVisibilityMode}
             showAnnotations={showAnnotations}
             onShowAnnotationsChange={setShowAnnotations}
+            selectedElementId={selectedElementId}
+            onSelectElement={setSelectedElementId}
+            onUpdateCanvasElements={(sectionId, canvasElements) =>
+              updateSection(sectionId, (s) => {
+                if (s.type === 'scratch') {
+                  return { ...s, data: { ...s.data, canvasElements } };
+                }
+                if (s.type === 'custom') {
+                  return { ...s, data: { ...s.data, canvasElements } };
+                }
+                return s;
+              })
+            }
           />
         </aside>
       </div>

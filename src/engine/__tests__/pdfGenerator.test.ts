@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
 import {
   createEmptySection,
+  createFreeformElement,
   createReportFromTemplate,
   getDefaultGraphGridConfig,
   getDefaultPageLayout,
@@ -238,5 +239,57 @@ describe('Light-Grey Handwritten A4 Guide PDF Generator (pdf-lib)', () => {
     });
     const scratchPages = (await PDFDocument.load(scratchPdf)).getPageCount();
     expect(scratchPages).toBe(basePages + 1);
+  });
+
+  it('exports movable freeform lettering boxes, graphs, square grids, tables, and ruled blocks on custom & scratch sheets', async () => {
+    const baseReport = buildReport();
+    const customBlank = createEmptySection('custom', 'Custom Freeform', false);
+    if (customBlank.type === 'custom') {
+      customBlank.pageLayout = {
+        ...getDefaultPageLayout('custom'),
+        sheetPattern: 'blank',
+      };
+    }
+    baseReport.sections.push(customBlank);
+    const pdfWithoutElements = await generateLabReportPdf(baseReport, {
+      scope: 'selected',
+      selectedSectionIds: [customBlank.id],
+      visibilityMode: 'normal',
+    });
+
+    const withElementsReport = buildReport();
+    const customWithEls = createEmptySection('custom', 'Custom Freeform', false);
+    const letterBox = createFreeformElement('lettering-box', 0);
+    if (letterBox.kind === 'lettering-box') {
+      letterBox.text = 'CUSTOM BOX';
+      letterBox.letterHeightMm = 8;
+      letterBox.letterWidthMm = 6;
+      letterBox.showLetterBoxes = true;
+      letterBox.showOuterBox = true;
+      letterBox.showTextInPdf = true;
+    }
+    const graphEl = createFreeformElement('graph', 1);
+    const gridEl = createFreeformElement('square-grid', 2);
+    const tableEl = createFreeformElement('table', 3);
+    const ruledEl = createFreeformElement('ruled-lines', 4);
+
+    if (customWithEls.type === 'custom') {
+      customWithEls.pageLayout = {
+        ...getDefaultPageLayout('custom'),
+        sheetPattern: 'blank',
+      };
+      customWithEls.data.canvasElements = [letterBox, graphEl, gridEl, tableEl, ruledEl];
+    }
+    withElementsReport.sections.push(customWithEls);
+
+    const pdfWithElements = await generateLabReportPdf(withElementsReport, {
+      scope: 'selected',
+      selectedSectionIds: [customWithEls.id],
+      visibilityMode: 'normal',
+    });
+
+    const loaded = await PDFDocument.load(pdfWithElements);
+    expect(loaded.getPageCount()).toBe(1);
+    expect(pdfWithElements.byteLength).toBeGreaterThan(pdfWithoutElements.byteLength);
   });
 });

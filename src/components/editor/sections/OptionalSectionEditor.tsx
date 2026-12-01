@@ -2,14 +2,21 @@ import React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { OptionalSectionData } from '../../../types/report';
 import { uid } from '../../../templates/builtInTemplates';
+import { FreeformCanvasEditor } from './FreeformCanvasEditor';
 
 interface OptionalSectionEditorProps {
   data: OptionalSectionData;
+  enableFreeformCanvas?: boolean;
+  selectedElementId?: string | null;
+  onSelectElement?: (id: string | null) => void;
   onChange: (data: OptionalSectionData) => void;
 }
 
 export const OptionalSectionEditor: React.FC<OptionalSectionEditorProps> = ({
   data,
+  enableFreeformCanvas = false,
+  selectedElementId = null,
+  onSelectElement,
   onChange,
 }) => {
   const addChecklistItem = () => {
@@ -20,7 +27,17 @@ export const OptionalSectionEditor: React.FC<OptionalSectionEditorProps> = ({
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
+    <div className="space-y-4">
+      {enableFreeformCanvas && (
+        <FreeformCanvasEditor
+          elements={data.canvasElements ?? []}
+          selectedElementId={selectedElementId}
+          onSelectElement={(id) => onSelectElement?.(id)}
+          onChange={(canvasElements) => onChange({ ...data, canvasElements })}
+        />
+      )}
+
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
       <div className="space-y-1.5">
         <label className="block text-xs font-semibold text-slate-700">Subheading</label>
         <input
@@ -99,6 +116,7 @@ export const OptionalSectionEditor: React.FC<OptionalSectionEditorProps> = ({
             </button>
           </div>
         ))}
+      </div>
       </div>
     </div>
   );

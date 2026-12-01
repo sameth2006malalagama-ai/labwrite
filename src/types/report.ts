@@ -33,10 +33,83 @@ export interface PageLayoutConfig {
   ruleSpacingMm: number; // e.g., 8.5
 }
 
+export type FreeformElementKind =
+  | 'lettering-box'
+  | 'graph'
+  | 'square-grid'
+  | 'table'
+  | 'ruled-lines';
+
+export interface FreeformElementBase {
+  id: string;
+  kind: FreeformElementKind;
+  xMm: number;
+  yMm: number;
+  widthMm: number;
+  heightMm: number;
+  label?: string;
+}
+
+export interface FreeformLetteringBox extends FreeformElementBase {
+  kind: 'lettering-box';
+  text: string;
+  letterHeightMm: number;
+  letterWidthMm: number;
+  letterSpacingMm: number;
+  wordSpacingMm: number;
+  lineSpacingMm: number;
+  underline: boolean;
+  align: 'left' | 'center' | 'right';
+  showLetterBoxes: boolean;
+  showOuterBox: boolean;
+  showTextInPdf: boolean;
+}
+
+export interface FreeformGraphElement extends FreeformElementBase {
+  kind: 'graph';
+  title: string;
+  xAxisLabel: string;
+  yAxisLabel: string;
+  gridConfig: GraphGridConfig;
+}
+
+export interface FreeformSquareGridElement extends FreeformElementBase {
+  kind: 'square-grid';
+  cols: number;
+  rows: number;
+  squareSizeMm: number;
+  majorEvery: number;
+}
+
+export interface FreeformTableElement extends FreeformElementBase {
+  kind: 'table';
+  title: string;
+  headers: string[];
+  rows: number;
+  rowHeightMm: number;
+  cells: string[][];
+}
+
+export interface FreeformRuledLinesElement extends FreeformElementBase {
+  kind: 'ruled-lines';
+  title: string;
+  rows: number;
+  lineSpacingMm: number;
+  notes: string;
+}
+
+export type FreeformElement =
+  | FreeformLetteringBox
+  | FreeformGraphElement
+  | FreeformSquareGridElement
+  | FreeformTableElement
+  | FreeformRuledLinesElement;
+
 export interface ScratchSheetData {
   subtitle: string;
   notes: string;
   showNotesOnPdf: boolean;
+  canvasElements?: FreeformElement[];
 }
 
 export interface StudentInfo {
@@ -217,6 +290,7 @@ export interface OptionalSectionData {
   subtitle: string;
   notes: string;
   checklist: { id: string; label: string; checked: boolean }[];
+  canvasElements?: FreeformElement[];
 }
 
 export interface ReportSectionBase {

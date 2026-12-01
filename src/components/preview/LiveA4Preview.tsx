@@ -10,11 +10,14 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import {
+  FreeformElement,
   GuideVisibilityMode,
   LabReport,
   PageLayoutConfig,
   ReportSection,
 } from '../../types/report';
+import { FreeformCanvasOverlay } from './FreeformCanvasOverlay';
+import { ReferenceSectionPreview } from './ReferenceSectionPreview';
 import {
   getDefaultGraphGridConfig,
   getDefaultPageLayout,
@@ -45,6 +48,9 @@ interface LiveA4PreviewProps {
   onVisibilityModeChange?: (mode: GuideVisibilityMode) => void;
   showAnnotations?: boolean;
   onShowAnnotationsChange?: (show: boolean) => void;
+  selectedElementId?: string | null;
+  onSelectElement?: (id: string | null) => void;
+  onUpdateCanvasElements?: (sectionId: string, elements: FreeformElement[]) => void;
 }
 
 export const LiveA4Preview: React.FC<LiveA4PreviewProps> = ({
@@ -55,11 +61,15 @@ export const LiveA4Preview: React.FC<LiveA4PreviewProps> = ({
   onVisibilityModeChange,
   showAnnotations: controlledAnnotations,
   onShowAnnotationsChange,
+  selectedElementId = null,
+  onSelectElement,
+  onUpdateCanvasElements,
 }) => {
   const [zoom, setZoom] = useState<number>(85);
   const [localMode, setLocalMode] = useState<GuideVisibilityMode>('normal');
   const [localAnnotations, setLocalAnnotations] = useState<boolean>(true);
-  const [frontPageMode, setFrontPageMode] = useState<'guide' | 'reference'>('guide');
+  const [previewMode, setPreviewMode] = useState<'guide' | 'reference'>('guide');
+  const [snapMm, setSnapMm] = useState<number>(1);
   const [manualPageIdx, setManualPageIdx] = useState<number | null>(null);
 
   const visibilityMode = controlledMode ?? localMode;
@@ -136,7 +146,15 @@ export const LiveA4Preview: React.FC<LiveA4PreviewProps> = ({
     'Date (4×3mm)',
   ];
 
-  const isGuideView = currentSection?.type !== 'front-page' || frontPageMode === 'guide';
+  const isGuideView = previewMode === 'guide';
+  const isReferenceView = previewMode === 'reference';
+  const frontPageMode = previewMode;
+  const isFreeformSection =
+    currentSection?.type === 'custom' || currentSection?.type === 'scratch';
+  const currentCanvasElements: FreeformElement[] =
+    currentSection && (currentSection.type === 'custom' || currentSection.type === 'scratch')
+      ? currentSection.data.canvasElements ?? []
+      : [];
 
   return (
     <div className="h-full flex flex-col bg-slate-100/90 border-l border-slate-200">
@@ -238,34 +256,61 @@ export const LiveA4Preview: React.FC<LiveA4PreviewProps> = ({
           </div>
         )}
 
-        {/* Dual Front-Page View Toggle */}
-        {currentSection?.type === 'front-page' && (
+        {/* Dual View Toggle (All Pages: Printable Light-Grey Guide vs Reference Placement View) */}
+        <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+          <div className="inline-flex bg-slate-100 rounded-lg p-0.5 w-full">
+            <button
+              type="button"
+              onClick={() => setPreviewMode('guide')}
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors ${
+                previewMode === 'guide'
+                  ? 'bg-navy-900 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-navy-900'
+              }`}
+            >
+              <PenTool className="w-3.5 h-3.5" />
+              Printable Light-Grey Guide
+            </button>
+            <button
+              type="button"
+              onClick={() => setPreviewMode('reference')}
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors ${
+                previewMode === 'reference'
+                  ? 'bg-slate-700 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-navy-900'
+              }`}
+            >
+              <Eye className="w-3.5 h-3.5" />
+              Reference Placement View
+            </button>
+          </div>
+        </div>
+
+        {/* Snap-to-Grid Control for Custom & Scratch Freeform Canvas */}
+        {isFreeformSection && (
           <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
-            <div className="inline-flex bg-slate-100 rounded-lg p-0.5 w-full">
-              <button
-                type="button"
-                onClick={() => setFrontPageMode('guide')}
-                className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors ${
-                  frontPageMode === 'guide'
-                    ? 'bg-navy-900 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-navy-900'
-                }`}
-              >
-                <PenTool className="w-3.5 h-3.5" />
-                Printable Light-Grey Guide
-              </button>
-              <button
-                type="button"
-                onClick={() => setFrontPageMode('reference')}
-                className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors ${
-                  frontPageMode === 'reference'
-                    ? 'bg-slate-700 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-navy-900'
-                }`}
-              >
-                <Eye className="w-3.5 h-3.5" />
-                Reference Placement View
-              </button>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              Drag Snap:
+            </span>
+            <div className="inline-flex bg-slate-100 rounded-lg p-0.5">
+              {[
+                { label: 'Free', value: 0 },
+                { label: '1 mm', value: 1 },
+                { label: '5 mm', value: 5 },
+              ].map((opt) => (
+                <button
+                  key={opt.label}
+                  type="button"
+                  onClick={() => setSnapMm(opt.value)}
+                  className={`px-2 py-0.5 text-[10px] font-semibold rounded-md transition-colors ${
+                    snapMm === opt.value
+                      ? 'bg-white text-navy-900 shadow-xs'
+                      : 'text-slate-600 hover:text-navy-900'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
           </div>
         )}
@@ -275,8 +320,8 @@ export const LiveA4Preview: React.FC<LiveA4PreviewProps> = ({
       <div className="px-3 py-1.5 text-[10.5px] bg-amber-50/90 text-amber-950 border-b border-amber-200 flex items-center gap-1.5">
         <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
         <span className="leading-tight">
-          {currentSection?.type === 'front-page' && frontPageMode === 'reference'
-            ? 'On-Screen Reference Only — Exported PDF is a blank light-grey handwriting guide (never pre-filled).'
+          {isReferenceView
+            ? 'On-Screen Reference Placement View — Preview of how your completed content fits on this A4 sheet (exported PDF stays a printable light-grey guide).'
             : 'Confirm with your lecturer whether writing directly over preprinted light-grey guides is permitted before submitting.'}
         </span>
       </div>
@@ -632,24 +677,38 @@ export const LiveA4Preview: React.FC<LiveA4PreviewProps> = ({
                       y1={STANDARD_MARGIN_MM + 6}
                       x2={BINDING_MARGIN_MM + Math.min(175, Math.max(60, headingLayout.maxWidthMm + 4))}
                       y2={STANDARD_MARGIN_MM + 6}
-                      stroke={css.secondaryGuide}
-                      strokeWidth={0.25}
-                      strokeDasharray="1.2,1.2"
+                      stroke={isReferenceView ? '#0f172a' : css.secondaryGuide}
+                      strokeWidth={isReferenceView ? 0.35 : 0.25}
+                      strokeDasharray={isReferenceView ? undefined : '1.2,1.2'}
                     />
+                    {isReferenceView && (
+                      <SvgLettering
+                        layout={headingLayout}
+                        color="#0f172a"
+                        showGlyphBoxes={false}
+                      />
+                    )}
                   </svg>
                 ) : (
                   <div className="h-6" />
                 )}
 
-                {/* Section-Specific Light-Grey Blank Zones */}
+                {/* Section-Specific Content (Reference Placement View vs Light-Grey Blank Zones) */}
                 <div
                   className="text-[10px] space-y-3"
                   style={{
                     paddingLeft: `${(BINDING_MARGIN_MM / A4_WIDTH_MM) * 100}%`,
                     paddingRight: `${(STANDARD_MARGIN_MM / A4_WIDTH_MM) * 100}%`,
-                    color: css.annotation,
+                    color: isReferenceView ? '#0f172a' : css.annotation,
                   }}
                 >
+                  {isReferenceView ? (
+                    <ReferenceSectionPreview
+                      section={currentSection}
+                      labDate={report.labDate}
+                    />
+                  ) : (
+                    <>
                   {currentSection.type === 'observation-sheet' && (
                     <>
                       <div className="flex items-center gap-2">
@@ -1000,7 +1059,23 @@ export const LiveA4Preview: React.FC<LiveA4PreviewProps> = ({
                         showAnnotations={showAnnotations}
                       />
                     ))}
+                    </>
+                  )}
                 </div>
+
+                {/* Interactive Movable Freeform Elements Overlay (Custom & Scratch Sections) */}
+                {isFreeformSection && currentCanvasElements.length > 0 && (
+                  <FreeformCanvasOverlay
+                    elements={currentCanvasElements}
+                    selectedElementId={selectedElementId}
+                    onSelectElement={(id) => onSelectElement?.(id)}
+                    onChange={(next) => onUpdateCanvasElements?.(currentSection.id, next)}
+                    css={css}
+                    isReferenceView={isReferenceView}
+                    showAnnotations={showAnnotations}
+                    snapMm={snapMm}
+                  />
+                )}
               </div>
               );
               })()

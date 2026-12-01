@@ -435,6 +435,7 @@ export function createEmptySection(
           subtitle: '',
           notes: '',
           showNotesOnPdf: false,
+          canvasElements: [],
         },
       };
 
@@ -448,7 +449,103 @@ export function createEmptySection(
           subtitle: '',
           notes: '',
           checklist: [],
+          canvasElements: [],
         },
+      };
+  }
+}
+
+export function createFreeformElement(
+  kind: import('../types/report').FreeformElementKind,
+  offsetIndex = 0
+): import('../types/report').FreeformElement {
+  const id = uid('el');
+  const offsetMm = (offsetIndex % 6) * 6;
+  const baseX = Math.min(40, 24 + offsetMm);
+  const baseY = Math.min(200, 36 + offsetMm);
+
+  switch (kind) {
+    case 'lettering-box':
+      return {
+        id,
+        kind: 'lettering-box',
+        xMm: baseX,
+        yMm: baseY,
+        widthMm: 140,
+        heightMm: 22,
+        text: 'CUSTOM HEADING',
+        letterHeightMm: 6,
+        letterWidthMm: 5,
+        letterSpacingMm: 1,
+        wordSpacingMm: 5,
+        lineSpacingMm: 5,
+        underline: true,
+        align: 'left',
+        showLetterBoxes: true,
+        showOuterBox: true,
+        showTextInPdf: false,
+      };
+    case 'graph':
+      return {
+        id,
+        kind: 'graph',
+        xMm: baseX,
+        yMm: baseY,
+        widthMm: 120,
+        heightMm: 100,
+        title: 'Graph',
+        xAxisLabel: 'X Axis',
+        yAxisLabel: 'Y Axis',
+        gridConfig: {
+          ...getDefaultGraphGridConfig(),
+          squaresX: 12,
+          squaresY: 10,
+          squareSizeMm: 10,
+          subdivisions: 2,
+          showScaleBox: true,
+          showLegendBox: false,
+          showAxes: true,
+        },
+      };
+    case 'square-grid':
+      return {
+        id,
+        kind: 'square-grid',
+        xMm: baseX,
+        yMm: baseY,
+        widthMm: 100,
+        heightMm: 80,
+        cols: 20,
+        rows: 16,
+        squareSizeMm: 5,
+        majorEvery: 5,
+      };
+    case 'table':
+      return {
+        id,
+        kind: 'table',
+        xMm: baseX,
+        yMm: baseY,
+        widthMm: 150,
+        heightMm: 48,
+        title: 'Data Table',
+        headers: ['Column 1', 'Column 2', 'Column 3', 'Column 4'],
+        rows: 5,
+        rowHeightMm: 8,
+        cells: Array.from({ length: 5 }, () => ['', '', '', '']),
+      };
+    case 'ruled-lines':
+      return {
+        id,
+        kind: 'ruled-lines',
+        xMm: baseX,
+        yMm: baseY,
+        widthMm: 150,
+        heightMm: 55,
+        title: 'Notes',
+        rows: 6,
+        lineSpacingMm: 8.5,
+        notes: '',
       };
   }
 }

@@ -9,6 +9,7 @@ import {
 import {
   DataTable,
   ExportScope,
+  FreeformElement,
   GraphConfig,
   GuideExportOptions,
   GuideVisibilityMode,
@@ -32,6 +33,7 @@ import {
   FRONT_PAGE_TITLE_STYLE,
   INSIDE_HEADING_STYLE,
   LetteringLayoutResult,
+  LetteringStyleSpec,
   MM_TO_PT,
   STANDARD_MARGIN_MM,
 } from '../lettering/layout';
@@ -1176,6 +1178,297 @@ class LightGreySheetBuilder {
       }
     }
   }
+
+  /**
+   * Renders freely positioned custom & scratch canvas elements at exact A4 mm coordinates.
+   */
+  drawFreeformElements(elements?: FreeformElement[]) {
+    if (!elements || elements.length === 0) return;
+
+    const borderCol = pdfGrey(this.palette.borderLum);
+    const primaryCol = pdfGrey(this.palette.primaryGuideLum);
+    const secondaryCol = pdfGrey(this.palette.secondaryGuideLum);
+    const minorCol = pdfGrey(this.palette.minorGridLum);
+    const annotCol = pdfGrey(this.palette.annotationLum);
+
+    for (const el of elements) {
+      switch (el.kind) {
+        case 'lettering-box': {
+          const padMm = el.showOuterBox ? 2.5 : 0;
+          if (el.showOuterBox) {
+            this.page.drawRectangle({
+              x: mmX(el.xMm),
+              y: mmY(el.yMm + el.heightMm),
+              width: el.widthMm * MM_TO_PT,
+              height: el.heightMm * MM_TO_PT,
+              borderColor: borderCol,
+              borderWidth: 0.7,
+            });
+          }
+
+          const style: LetteringStyleSpec = {
+            letterHeightMm: el.letterHeightMm,
+            letterWidthMm: el.letterWidthMm,
+            letterSpacingMm: el.letterSpacingMm,
+            wordSpacingMm: el.wordSpacingMm,
+            lineSpacingMm: el.lineSpacingMm,
+            underlineOffsetMm: 1,
+            strokeWidthMm: Math.max(0.22, el.letterHeightMm * 0.04),
+            underline: el.underline,
+          };
+
+          const layout = computeLetteringLayout({
+            text: (el.text || 'TEXT').toUpperCase(),
+            xMm: el.xMm + padMm,
+            yTopMm: el.yMm + padMm,
+            maxWidthMm: Math.max(10, el.widthMm - padMm * 2),
+            align: el.align,
+            style,
+          });
+
+          for (const line of layout.lines) {
+            if (el.showLetterBoxes) {
+              const bandW = Math.max(line.widthMm, 8);
+              this.page.drawLine({
+                start: { x: mmX(line.xMm), y: mmY(line.yTopMm) },
+                end: { x: mmX(line.xMm + bandW), y: mmY(line.yTopMm) },
+                thickness: 0.35,
+                color: secondaryCol,
+                dashArray: [2, 1.5],
+              });
+              this.page.drawLine({
+                start: { x: mmX(line.xMm), y: mmY(line.baselineMm) },
+                end: { x: mmX(line.xMm + bandW), y: mmY(line.baselineMm) },
+                thickness: 0.45,
+                color: primaryCol,
+              });
+              for (const g of line.glyphs) {
+                this.page.drawRectangle({
+                  x: mmX(g.xMm),
+                  y: mmY(g.yTopMm + g.heightMm),
+                  width: g.widthMm * MM_TO_PT,
+                  height: g.heightMm * MM_TO_PT,
+                  borderColor: minorCol,
+                  borderWidth: 0.3,
+                });
+              }
+            }
+            if (el.underline && !el.showTextInPdf && !this.includeTypedTopics) {
+              const bandW = Math.max(line.widthMm, 8);
+              this.page.drawLine({
+                start: { x: mmX(line.xMm), y: mmY(line.baselineMm + 1) },
+                end: { x: mmX(line.xMm + bandW), y: mmY(line.baselineMm + 1) },
+                thickness: 0.45,
+                color: secondaryCol,
+              });
+            }
+          }
+
+          if (el.showTextInPdf || this.includeTypedTopics) {
+            drawVectorLettering(this.page, layout, this.palette.primaryGuideLum);
+          }
+          break;
+        }
+
+        case 'square-grid': {
+          const sq = Math.max(2, el.squareSizeMm);
+          const w = el.cols * sq;
+          const h = el.rows * sq;
+          for (let c = 0; c <= el.cols; c++) {
+            const isMajor = el.majorEvery > 0 && c % el.majorEvery === 0;
+            this.page.drawLine({
+              start: { x: mmX(el.xMm + c * sq), y: mmY(el.yMm) },
+              end: { x: mmX(el.xMm + c * sq), y: mmY(el.yMm + h) },
+              thickness: isMajor ? 0.5 : 0.25,
+              color: isMajor ? primaryCol : minorCol,
+            });
+          }
+          for (let r = 0; r <= el.rows; r++) {
+            const isMajor = el.majorEvery > 0 && r % el.majorEvery === 0;
+            this.page.drawLine({
+              start: { x: mmX(el.xMm), y: mmY(el.yMm + r * sq) },
+              end: { x: mmX(el.xMm + w), y: mmY(el.yMm + r * sq) },
+              thickness: isMajor ? 0.5 : 0.25,
+              color: isMajor ? primaryCol : minorCol,
+            });
+          }
+          break;
+        }
+
+        case 'graph': {
+          const gc = el.gridConfig;
+          const sq = Math.max(2, gc.squareSizeMm);
+          const w = gc.squaresX * sq;
+          const h = gc.squaresY * sq;
+          const subs = Math.max(1, Math.min(10, gc.subdivisions || 1));
+
+          for (let i = 0; i <= gc.squaresX * subs; i++) {
+            const isMajor = i % subs === 0;
+            const xPos = el.xMm + (i * sq) / subs;
+            this.page.drawLine({
+              start: { x: mmX(xPos), y: mmY(el.yMm) },
+              end: { x: mmX(xPos), y: mmY(el.yMm + h) },
+              thickness: isMajor ? 0.48 : 0.2,
+              color: isMajor ? primaryCol : minorCol,
+            });
+          }
+          for (let j = 0; j <= gc.squaresY * subs; j++) {
+            const isMajor = j % subs === 0;
+            const yPos = el.yMm + (j * sq) / subs;
+            this.page.drawLine({
+              start: { x: mmX(el.xMm), y: mmY(yPos) },
+              end: { x: mmX(el.xMm + w), y: mmY(yPos) },
+              thickness: isMajor ? 0.48 : 0.2,
+              color: isMajor ? primaryCol : minorCol,
+            });
+          }
+
+          if (gc.showAxes) {
+            this.page.drawLine({
+              start: { x: mmX(el.xMm), y: mmY(el.yMm + h) },
+              end: { x: mmX(el.xMm + w), y: mmY(el.yMm + h) },
+              thickness: 0.85,
+              color: borderCol,
+            });
+            this.page.drawLine({
+              start: { x: mmX(el.xMm), y: mmY(el.yMm) },
+              end: { x: mmX(el.xMm), y: mmY(el.yMm + h) },
+              thickness: 0.85,
+              color: borderCol,
+            });
+          }
+
+          if (gc.showScaleBox && w >= 45 && h >= 25) {
+            this.page.drawRectangle({
+              x: mmX(el.xMm + w - 40),
+              y: mmY(el.yMm + 17),
+              width: 37 * MM_TO_PT,
+              height: 14 * MM_TO_PT,
+              borderColor: primaryCol,
+              borderWidth: 0.5,
+            });
+            if (this.showAnnotations) {
+              this.page.drawText('SCALE:', {
+                x: mmX(el.xMm + w - 38),
+                y: mmY(el.yMm + 7.5),
+                size: 6.5,
+                font: this.fonts.regular,
+                color: annotCol,
+              });
+            }
+          }
+
+          if (this.showPrompts && el.title.trim()) {
+            const tStr = sanitizePdfText(el.title);
+            const tw = this.fonts.regular.widthOfTextAtSize(tStr, 7.5);
+            this.page.drawText(tStr, {
+              x: mmX(el.xMm + w / 2) - tw / 2,
+              y: mmY(el.yMm - 2.5),
+              size: 7.5,
+              font: this.fonts.regular,
+              color: annotCol,
+            });
+          }
+          if (this.showPrompts && el.xAxisLabel.trim()) {
+            const xStr = sanitizePdfText(el.xAxisLabel);
+            const xw = this.fonts.regular.widthOfTextAtSize(xStr, 7);
+            this.page.drawText(xStr, {
+              x: mmX(el.xMm + w / 2) - xw / 2,
+              y: mmY(el.yMm + h + 5.5),
+              size: 7,
+              font: this.fonts.regular,
+              color: annotCol,
+            });
+          }
+          break;
+        }
+
+        case 'table': {
+          const cols = Math.max(1, el.headers.length);
+          const totalRows = Math.max(1, el.rows) + 1;
+          const colW = el.widthMm / cols;
+          const rowH = el.heightMm / totalRows;
+
+          if (this.showPrompts && el.title.trim()) {
+            this.page.drawText(sanitizePdfText(el.title), {
+              x: mmX(el.xMm),
+              y: mmY(el.yMm - 2),
+              size: 7.5,
+              font: this.fonts.regular,
+              color: annotCol,
+            });
+          }
+
+          this.page.drawRectangle({
+            x: mmX(el.xMm),
+            y: mmY(el.yMm + el.heightMm),
+            width: el.widthMm * MM_TO_PT,
+            height: el.heightMm * MM_TO_PT,
+            borderColor: borderCol,
+            borderWidth: 0.7,
+          });
+
+          for (let ri = 1; ri < totalRows; ri++) {
+            this.page.drawLine({
+              start: { x: mmX(el.xMm), y: mmY(el.yMm + ri * rowH) },
+              end: { x: mmX(el.xMm + el.widthMm), y: mmY(el.yMm + ri * rowH) },
+              thickness: ri === 1 ? 0.65 : 0.4,
+              color: ri === 1 ? borderCol : primaryCol,
+            });
+          }
+
+          for (let ci = 1; ci < cols; ci++) {
+            this.page.drawLine({
+              start: { x: mmX(el.xMm + ci * colW), y: mmY(el.yMm) },
+              end: { x: mmX(el.xMm + ci * colW), y: mmY(el.yMm + el.heightMm) },
+              thickness: 0.4,
+              color: primaryCol,
+            });
+          }
+
+          if (this.showPrompts) {
+            el.headers.forEach((h, ci) => {
+              const txt = sanitizePdfText(h);
+              if (!txt) return;
+              const tw = this.fonts.regular.widthOfTextAtSize(txt, 7);
+              this.page.drawText(txt, {
+                x: mmX(el.xMm + ci * colW + colW / 2) - tw / 2,
+                y: mmY(el.yMm + rowH * 0.68),
+                size: 7,
+                font: this.fonts.regular,
+                color: annotCol,
+              });
+            });
+          }
+          break;
+        }
+
+        case 'ruled-lines': {
+          const startY = el.title.trim() ? el.yMm + 5 : el.yMm + 2;
+          if (this.showPrompts && el.title.trim()) {
+            this.page.drawText(sanitizePdfText(el.title), {
+              x: mmX(el.xMm),
+              y: mmY(el.yMm + 3.2),
+              size: 7.5,
+              font: this.fonts.regular,
+              color: annotCol,
+            });
+          }
+          for (let ri = 0; ri < el.rows; ri++) {
+            const yPos = startY + (ri + 1) * el.lineSpacingMm;
+            if (yPos > el.yMm + el.heightMm + 1) break;
+            this.page.drawLine({
+              start: { x: mmX(el.xMm), y: mmY(yPos) },
+              end: { x: mmX(el.xMm + el.widthMm), y: mmY(yPos) },
+              thickness: 0.45,
+              color: primaryCol,
+            });
+          }
+          break;
+        }
+      }
+    }
+  }
 }
 
 /**
@@ -1481,6 +1774,7 @@ export async function generateLabReportPdf(
             ? { ...layout, sheetPattern: 'ruled' }
             : layout
         );
+        builder.drawFreeformElements(section.data.canvasElements);
         break;
       }
 
@@ -1494,6 +1788,9 @@ export async function generateLabReportPdf(
           builder.drawCustomSheetPattern(layout);
         } else {
           builder.drawRuledWritingLines(22, 8.5);
+        }
+        if (section.type === 'custom') {
+          builder.drawFreeformElements(section.data.canvasElements);
         }
         break;
       }

@@ -2,10 +2,13 @@ import React from 'react';
 import { Sparkles } from 'lucide-react';
 import { PageLayoutConfig, ScratchSheetData } from '../../../types/report';
 import { getDefaultPageLayout } from '../../../templates/builtInTemplates';
+import { FreeformCanvasEditor } from './FreeformCanvasEditor';
 
 interface ScratchSheetEditorProps {
   data: ScratchSheetData;
   layout?: PageLayoutConfig;
+  selectedElementId?: string | null;
+  onSelectElement?: (id: string | null) => void;
   onChange: (data: ScratchSheetData) => void;
   onLayoutChange: (layout: PageLayoutConfig) => void;
 }
@@ -69,6 +72,8 @@ const SCRATCH_PRESETS: {
 export const ScratchSheetEditor: React.FC<ScratchSheetEditorProps> = ({
   data,
   layout,
+  selectedElementId = null,
+  onSelectElement,
   onChange,
   onLayoutChange,
 }) => {
@@ -76,6 +81,13 @@ export const ScratchSheetEditor: React.FC<ScratchSheetEditorProps> = ({
 
   return (
     <div className="space-y-4">
+      <FreeformCanvasEditor
+        elements={data.canvasElements ?? []}
+        selectedElementId={selectedElementId}
+        onSelectElement={(id) => onSelectElement?.(id)}
+        onChange={(canvasElements) => onChange({ ...data, canvasElements })}
+      />
+
       <div className="surface-card p-4 sm:p-5 space-y-3">
         <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-600">
           <Sparkles className="w-4 h-4 text-sky-600" />
