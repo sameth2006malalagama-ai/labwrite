@@ -124,7 +124,7 @@ export const FreeformCanvasEditor: React.FC<FreeformCanvasEditorProps> = ({
       </div>
 
       {/* Add Component Buttons */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
         {ELEMENT_PALETTE.map((item) => (
           <button
             key={item.kind}

@@ -603,7 +603,13 @@ export const LiveA4Preview: React.FC<LiveA4PreviewProps> = ({
                   currentSection.pageLayout ?? getDefaultPageLayout(currentSection.type);
                 const borders = insideLayout.borders;
                 return (
-              <div className="relative w-full h-full pb-8 bg-white">
+              <div
+                className="relative w-full pb-8 bg-white"
+                style={{
+                  minHeight: `${pageHeightPx}px`,
+                  height: isFreeformSection ? `${pageHeightPx}px` : undefined,
+                }}
+              >
                 {/* Optional Per-Edge Inside Page Borders */}
                 {(borders.top || borders.right || borders.bottom || borders.left) && (
                   <div
