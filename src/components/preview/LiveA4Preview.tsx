@@ -1117,17 +1117,19 @@ const LightGreyPreviewTable: React.FC<{
         className="w-full text-[8px] border-collapse border bg-white"
         style={{ borderColor: css.border }}
       >
-        <thead>
+        <tbody>
           <tr>
             {table.columns.map((c, ci) => {
               const st = getMergeAt(merges, 0, ci);
               if (st.type === 'covered') return null;
               const colSpan = st.type === 'anchor' ? st.merge.colSpan : 1;
+              const rowSpan = st.type === 'anchor' ? st.merge.rowSpan : 1;
               return (
               <th
                 key={c.id}
                 colSpan={colSpan}
-                className="border px-1 py-1 text-center font-normal"
+                rowSpan={rowSpan}
+                className="border px-1 py-1 text-center font-normal align-middle"
                 style={{ borderColor: css.border, color: css.annotation }}
               >
                 {showAnnotations && (
@@ -1140,8 +1142,6 @@ const LightGreyPreviewTable: React.FC<{
               );
             })}
           </tr>
-        </thead>
-        <tbody>
           {Array.from({ length: rowCount }).map((_, rIdx) => (
             <tr key={rIdx}>
               {table.columns.map((c, ci) => {

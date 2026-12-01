@@ -53,8 +53,7 @@ export function addMergeRegion(
   const existing = merges ?? [];
   const row = Math.max(0, Math.min(totalGridRows - 1, Math.round(candidate.row)));
   const col = Math.max(0, Math.min(totalCols - 1, Math.round(candidate.col)));
-  // Do not merge across header row (0) and data rows (1..N)
-  const maxRowSpan = row === 0 ? 1 : Math.max(1, totalGridRows - row);
+  const maxRowSpan = Math.max(1, totalGridRows - row);
   const rowSpan = Math.max(1, Math.min(maxRowSpan, Math.round(candidate.rowSpan)));
   const colSpan = Math.max(1, Math.min(Math.max(1, totalCols - col), Math.round(candidate.colSpan)));
 
@@ -95,7 +94,7 @@ export function clampMerges(
   const result: TableMergeRegion[] = [];
   for (const m of merges) {
     if (m.row >= totalGridRows || m.col >= totalCols) continue;
-    const maxRowSpan = m.row === 0 ? 1 : totalGridRows - m.row;
+    const maxRowSpan = totalGridRows - m.row;
     const rowSpan = Math.min(m.rowSpan, maxRowSpan);
     const colSpan = Math.min(m.colSpan, totalCols - m.col);
     if (rowSpan > 1 || colSpan > 1) {

@@ -102,9 +102,7 @@ export const EditableDataTable: React.FC<EditableDataTableProps> = ({
     activeAnchor && activeAnchor.col + activeAnchor.colSpan < totalCols
   );
   const canMergeDown = Boolean(
-    activeAnchor &&
-      activeAnchor.row > 0 &&
-      activeAnchor.row + activeAnchor.rowSpan < totalGridRows
+    activeAnchor && activeAnchor.row + activeAnchor.rowSpan < totalGridRows
   );
   const canUnmerge = Boolean(selectedStatus && selectedStatus.type !== 'normal');
 
@@ -247,7 +245,7 @@ export const EditableDataTable: React.FC<EditableDataTableProps> = ({
       {/* Column Setup & Data Grid */}
       <div className="overflow-x-auto">
         <table className="w-full text-xs border-collapse">
-          <thead>
+          <tbody className="divide-y divide-slate-100">
             <tr className="bg-slate-50/70 border-b border-slate-200">
               <th className="w-8 px-2 py-2 text-[10px] text-slate-400 font-medium text-center border-r border-slate-200">
                 #
@@ -256,11 +254,13 @@ export const EditableDataTable: React.FC<EditableDataTableProps> = ({
                 const status = getMergeAt(merges, 0, colIdx);
                 if (status.type === 'covered') return null;
                 const colSpan = status.type === 'anchor' ? status.merge.colSpan : 1;
+                const rowSpan = status.type === 'anchor' ? status.merge.rowSpan : 1;
                 const isSel = selectedCell?.row === 0 && selectedCell?.col === colIdx;
                 return (
                 <th
                   key={col.id}
                   colSpan={colSpan}
+                  rowSpan={rowSpan}
                   onClick={() => setSelectedCell({ row: 0, col: colIdx })}
                   className={`p-2 border-r border-slate-200 align-top min-w-[130px] cursor-pointer transition-colors ${
                     isSel ? 'bg-sky-50/80 ring-2 ring-inset ring-sky-400' : ''
@@ -331,8 +331,6 @@ export const EditableDataTable: React.FC<EditableDataTableProps> = ({
               })}
               <th className="w-8" />
             </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
             {table.rows.map((row, rowIdx) => (
               <tr key={rowIdx} className="hover:bg-slate-50/50">
                 <td className="px-2 py-1.5 text-center text-[11px] text-slate-400 font-mono border-r border-slate-200">

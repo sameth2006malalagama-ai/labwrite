@@ -820,6 +820,7 @@ class LightGreySheetBuilder {
       }
 
       const merges = table.merges ?? [];
+      const rowH = 9;
       x = CONTENT_LEFT_MM;
       table.columns.forEach((col, i) => {
         const wSingle = colWidthsMm[i];
@@ -829,12 +830,14 @@ class LightGreySheetBuilder {
           return;
         }
         const cSpan = st.type === 'anchor' ? st.merge.colSpan : 1;
+        const rSpan = st.type === 'anchor' ? Math.min(st.merge.rowSpan, rowCount + 1) : 1;
         const w = colWidthsMm.slice(i, i + cSpan).reduce((acc, cw) => acc + cw, 0);
+        const cellH = headH + (rSpan - 1) * rowH;
         this.page.drawRectangle({
           x: mmX(x),
-          y: mmY(this.cursorYMm + headH),
+          y: mmY(this.cursorYMm + cellH),
           width: w * MM_TO_PT,
-          height: headH * MM_TO_PT,
+          height: cellH * MM_TO_PT,
           borderColor,
           borderWidth: 0.6,
         });
@@ -842,9 +845,10 @@ class LightGreySheetBuilder {
         if (this.showPrompts) {
           const lbl = sanitizePdfText(col.label || `Col ${i + 1}`);
           const tw = this.fonts.regular.widthOfTextAtSize(lbl, 7.2);
+          const centerY = this.cursorYMm + cellH / 2;
           this.page.drawText(lbl, {
             x: mmX(x) + Math.max(2, (w * MM_TO_PT - tw) / 2),
-            y: mmY(this.cursorYMm + 4.8),
+            y: mmY(col.unit.trim() ? centerY - 0.8 : centerY + 1.2),
             size: 7.2,
             font: this.fonts.regular,
             color: annotColor,
@@ -854,7 +858,7 @@ class LightGreySheetBuilder {
             const uw = this.fonts.regular.widthOfTextAtSize(u, 6.8);
             this.page.drawText(u, {
               x: mmX(x) + Math.max(2, (w * MM_TO_PT - uw) / 2),
-              y: mmY(this.cursorYMm + 9.2),
+              y: mmY(centerY + 3.6),
               size: 6.8,
               font: this.fonts.regular,
               color: annotColor,

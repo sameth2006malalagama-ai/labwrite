@@ -309,8 +309,9 @@ describe('Light-Grey Handwritten A4 Guide PDF Generator (pdf-lib)', () => {
     const tabSec = report.sections.find((s) => s.type === 'tabulation');
     if (tabSec && tabSec.type === 'tabulation' && tabSec.data.tables[0]) {
       tabSec.data.tables[0].merges = [
-        { id: 'hdr-merge', row: 0, col: 1, rowSpan: 1, colSpan: 2 },
-        { id: 'row-merge', row: 1, col: 0, rowSpan: 2, colSpan: 1 },
+        { id: 'hdr-row-merge', row: 0, col: 0, rowSpan: 2, colSpan: 1 },
+        { id: 'hdr-col-merge', row: 0, col: 1, rowSpan: 1, colSpan: 2 },
+        { id: 'row-merge', row: 2, col: 0, rowSpan: 2, colSpan: 1 },
       ];
     }
     const pdf = await generateLabReportPdf(report, {

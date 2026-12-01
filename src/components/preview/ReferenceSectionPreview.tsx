@@ -16,17 +16,19 @@ const ReferenceTableBlock: React.FC<{ table: DataTable }> = ({ table }) => {
       <div className="text-[9.5px] font-bold text-slate-900">{table.title}</div>
     )}
     <table className="w-full border-collapse text-[8.5px]">
-      <thead>
+      <tbody>
         <tr className="bg-slate-100/80">
           {table.columns.map((col, ci) => {
             const st = getMergeAt(merges, 0, ci);
             if (st.type === 'covered') return null;
             const colSpan = st.type === 'anchor' ? st.merge.colSpan : 1;
+            const rowSpan = st.type === 'anchor' ? st.merge.rowSpan : 1;
             return (
             <th
               key={col.id}
               colSpan={colSpan}
-              className="border border-slate-700 px-1.5 py-1 text-center font-semibold text-slate-900"
+              rowSpan={rowSpan}
+              className="border border-slate-700 px-1.5 py-1 text-center font-semibold text-slate-900 align-middle"
             >
               {col.label || 'Col'}
               {col.unit ? <span className="text-slate-600 font-normal"> ({col.unit})</span> : null}
@@ -34,8 +36,6 @@ const ReferenceTableBlock: React.FC<{ table: DataTable }> = ({ table }) => {
             );
           })}
         </tr>
-      </thead>
-      <tbody>
         {table.rows.length === 0 ? (
           <tr>
             <td

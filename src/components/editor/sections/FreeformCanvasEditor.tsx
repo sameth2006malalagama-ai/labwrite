@@ -793,11 +793,7 @@ const TableElementFields: React.FC<{
             <span className="block text-[10px] text-slate-500">Start Row</span>
             <select
               value={mergeRow}
-              onChange={(e) => {
-                const r = Number(e.target.value);
-                setMergeRow(r);
-                if (r === 0) setMergeRowSpan(1);
-              }}
+              onChange={(e) => setMergeRow(Number(e.target.value))}
               className="w-full px-1.5 py-1 text-xs border border-slate-300 rounded-lg bg-white"
             >
               <option value={0}>Header</option>
@@ -831,10 +827,10 @@ const TableElementFields: React.FC<{
           />
           <NumField
             label="Merge Rows"
-            value={mergeRow === 0 ? 1 : mergeRowSpan}
+            value={mergeRowSpan}
             min={1}
-            max={mergeRow === 0 ? 1 : Math.max(1, totalGridRows - mergeRow)}
-            onChange={(v) => setMergeRowSpan(mergeRow === 0 ? 1 : Math.max(1, Math.round(v)))}
+            max={Math.max(1, totalGridRows - mergeRow)}
+            onChange={(v) => setMergeRowSpan(Math.max(1, Math.round(v)))}
           />
           <button
             type="button"
@@ -846,7 +842,7 @@ const TableElementFields: React.FC<{
                   row: mergeRow,
                   col: mergeCol,
                   colSpan: mergeColSpan,
-                  rowSpan: mergeRow === 0 ? 1 : mergeRowSpan,
+                  rowSpan: mergeRowSpan,
                 },
                 totalGridRows,
                 totalCols
