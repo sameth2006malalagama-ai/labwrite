@@ -47,6 +47,7 @@ export interface FreeformElementBase {
   yMm: number;
   widthMm: number;
   heightMm: number;
+  rotationDeg?: number;
   label?: string;
 }
 
@@ -60,6 +61,7 @@ export interface FreeformLetteringBox extends FreeformElementBase {
   lineSpacingMm: number;
   underline: boolean;
   align: 'left' | 'center' | 'right';
+  verticalAlign?: 'top' | 'middle' | 'bottom';
   showLetterBoxes: boolean;
   showOuterBox: boolean;
   showTextInPdf: boolean;

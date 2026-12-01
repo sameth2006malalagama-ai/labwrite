@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Move, Trash2 } from 'lucide-react';
+import { Move, RotateCw, Trash2 } from 'lucide-react';
 import { FreeformElement } from '../../types/report';
 import {
   A4_HEIGHT_MM,
@@ -34,13 +34,15 @@ export const FreeformCanvasOverlay: React.FC<FreeformCanvasOverlayProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const [dragState, setDragState] = useState<{
     id: string;
-    mode: 'move' | 'resize';
+    mode: 'move' | 'resize' | 'rotate';
     startClientX: number;
     startClientY: number;
     origXMm: number;
     origYMm: number;
     origWMm: number;
     origHMm: number;
+    centerClientX: number;
+    centerClientY: number;
   } | null>(null);
 
   const snap = (val: number) => (snapMm > 0 ? Math.round(val / snapMm) * snapMm : val);
@@ -48,12 +50,21 @@ export const FreeformCanvasOverlay: React.FC<FreeformCanvasOverlayProps> = ({
   const handlePointerDown = (
     e: React.PointerEvent,
     el: FreeformElement,
-    mode: 'move' | 'resize'
+    mode: 'move' | 'resize' | 'rotate'
   ) => {
     e.stopPropagation();
     e.preventDefault();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     onSelectElement(el.id);
+
+    let centerClientX = 0;
+    let centerClientY = 0;
+    if (containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
+      centerClientX = rect.left + ((el.xMm + el.widthMm / 2) / A4_WIDTH_MM) * rect.width;
+      centerClientY = rect.top + ((el.yMm + el.heightMm / 2) / A4_HEIGHT_MM) * rect.height;
+    }
+
     setDragState({
       id: el.id,
       mode,
@@ -63,6 +74,8 @@ export const FreeformCanvasOverlay: React.FC<FreeformCanvasOverlayProps> = ({
       origYMm: el.yMm,
       origWMm: el.widthMm,
       origHMm: el.heightMm,
+      centerClientX,
+      centerClientY,
     });
   };
 
@@ -77,14 +90,28 @@ export const FreeformCanvasOverlay: React.FC<FreeformCanvasOverlayProps> = ({
     onChange(
       elements.map((el) => {
         if (el.id !== dragState.id) return el;
+        if (dragState.mode === 'rotate') {
+          const rawDeg =
+            (Math.atan2(e.clientY - dragState.centerClientY, e.clientX - dragState.centerClientX) *
+              180) /
+              Math.PI +
+            90;
+          const normDeg = ((rawDeg % 360) + 360) % 360;
+          const stepDeg = e.shiftKey ? 15 : snapMm >= 5 ? 5 : 1;
+          const snappedDeg = (Math.round(normDeg / stepDeg) * stepDeg) % 360;
+          return { ...el, rotationDeg: snappedDeg };
+        }
         if (dragState.mode === 'move') {
           const nextX = Math.max(0, Math.min(A4_WIDTH_MM - el.widthMm, snap(dragState.origXMm + dxMm)));
           const nextY = Math.max(0, Math.min(A4_HEIGHT_MM - el.heightMm, snap(dragState.origYMm + dyMm)));
           return { ...el, xMm: nextX, yMm: nextY };
         }
-        // resize
-        const nextW = Math.max(12, Math.min(A4_WIDTH_MM - el.xMm, snap(dragState.origWMm + dxMm)));
-        const nextH = Math.max(8, Math.min(A4_HEIGHT_MM - el.yMm, snap(dragState.origHMm + dyMm)));
+        // resize (project delta onto element's local rotated axes)
+        const rad = ((el.rotationDeg ?? 0) * Math.PI) / 180;
+        const localDx = dxMm * Math.cos(rad) + dyMm * Math.sin(rad);
+        const localDy = -dxMm * Math.sin(rad) + dyMm * Math.cos(rad);
+        const nextW = Math.max(12, Math.min(A4_WIDTH_MM - el.xMm, snap(dragState.origWMm + localDx)));
+        const nextH = Math.max(8, Math.min(A4_HEIGHT_MM - el.yMm, snap(dragState.origHMm + localDy)));
         if (el.kind === 'square-grid') {
           const cols = Math.max(2, Math.round(nextW / el.squareSizeMm));
           const rows = Math.max(2, Math.round(nextH / el.squareSizeMm));
@@ -133,6 +160,7 @@ export const FreeformCanvasOverlay: React.FC<FreeformCanvasOverlayProps> = ({
     >
       {elements.map((el) => {
         const isSelected = selectedElementId === el.id;
+        const rotDeg = el.rotationDeg ?? 0;
         return (
           <div
             key={el.id}
@@ -146,6 +174,8 @@ export const FreeformCanvasOverlay: React.FC<FreeformCanvasOverlayProps> = ({
               top: `${(el.yMm / A4_HEIGHT_MM) * 100}%`,
               width: `${(el.widthMm / A4_WIDTH_MM) * 100}%`,
               height: `${(el.heightMm / A4_HEIGHT_MM) * 100}%`,
+              transform: rotDeg ? `rotate(${rotDeg}deg)` : undefined,
+              transformOrigin: 'center center',
             }}
             className={`absolute group cursor-move transition-shadow ${
               isSelected
@@ -153,16 +183,30 @@ export const FreeformCanvasOverlay: React.FC<FreeformCanvasOverlayProps> = ({
                 : 'hover:ring-1 hover:ring-sky-400/70'
             }`}
           >
+            {/* Interactive Top-Center Rotate Handle */}
+            {isSelected && (
+              <div
+                onPointerDown={(e) => handlePointerDown(e, el, 'rotate')}
+                title="Drag to rotate (hold Shift for 15° steps)"
+                className="absolute -top-7 left-1/2 -translate-x-1/2 flex flex-col items-center cursor-grab active:cursor-grabbing z-30"
+              >
+                <div className="w-4.5 h-4.5 rounded-full bg-sky-600 text-white border border-white shadow-sm flex items-center justify-center hover:bg-sky-700">
+                  <RotateCw className="w-2.5 h-2.5" />
+                </div>
+                <div className="w-px h-2.5 bg-sky-500" />
+              </div>
+            )}
+
             {/* Floating Mini Toolbar when selected */}
             {isSelected && (
               <div
                 onPointerDown={(e) => e.stopPropagation()}
-                className="absolute -top-6 left-0 flex items-center gap-1 bg-navy-950 text-white text-[9px] font-mono px-1.5 py-0.5 rounded shadow-md whitespace-nowrap z-30"
+                className="absolute -bottom-6 left-0 flex items-center gap-1 bg-navy-950 text-white text-[9px] font-mono px-1.5 py-0.5 rounded shadow-md whitespace-nowrap z-30"
               >
                 <Move className="w-2.5 h-2.5 text-sky-400" />
                 <span>
                   {Math.round(el.xMm)},{Math.round(el.yMm)}mm · {Math.round(el.widthMm)}×
-                  {Math.round(el.heightMm)}mm
+                  {Math.round(el.heightMm)}mm{rotDeg ? ` · ${Math.round(rotDeg)}°` : ''}
                 </span>
                 <button
                   type="button"
@@ -197,11 +241,33 @@ export const FreeformCanvasOverlay: React.FC<FreeformCanvasOverlayProps> = ({
                   underline: el.underline,
                 };
                 const padMm = el.showOuterBox ? 2.5 : 0;
+                const innerWMm = Math.max(10, el.widthMm - padMm * 2);
+                const anchorXMm =
+                  el.align === 'center'
+                    ? el.widthMm / 2
+                    : el.align === 'right'
+                      ? el.widthMm - padMm
+                      : padMm;
+                const prelim = computeLetteringLayout({
+                  text: (el.text || 'TEXT').toUpperCase(),
+                  xMm: anchorXMm,
+                  yTopMm: 0,
+                  maxWidthMm: innerWMm,
+                  align: el.align,
+                  style,
+                });
+                const vAlign = el.verticalAlign ?? 'middle';
+                const startYMm =
+                  vAlign === 'bottom'
+                    ? Math.max(padMm, el.heightMm - padMm - prelim.totalHeightMm)
+                    : vAlign === 'middle'
+                      ? Math.max(padMm, (el.heightMm - prelim.totalHeightMm) / 2)
+                      : padMm;
                 const layout = computeLetteringLayout({
                   text: (el.text || 'TEXT').toUpperCase(),
-                  xMm: padMm,
-                  yTopMm: padMm,
-                  maxWidthMm: Math.max(10, el.widthMm - padMm * 2),
+                  xMm: anchorXMm,
+                  yTopMm: startYMm,
+                  maxWidthMm: innerWMm,
                   align: el.align,
                   style,
                 });

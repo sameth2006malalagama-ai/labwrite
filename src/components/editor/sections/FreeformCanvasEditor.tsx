@@ -6,6 +6,8 @@ import {
   LineChart,
   Move,
   Plus,
+  RotateCcw,
+  RotateCw,
   Table2,
   Trash2,
   Type,
@@ -202,8 +204,8 @@ export const FreeformCanvasEditor: React.FC<FreeformCanvasEditorProps> = ({
                   </div>
                 </div>
 
-                {/* Exact Position & Size Controls (mm) */}
-                <div className="grid grid-cols-4 gap-2">
+                {/* Exact Position, Size & Rotation Controls (mm / deg) */}
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 items-end">
                   <NumField
                     label="X (mm)"
                     value={el.xMm}
@@ -250,6 +252,58 @@ export const FreeformCanvasEditor: React.FC<FreeformCanvasEditorProps> = ({
                       }))
                     }
                   />
+                  <div className="space-y-0.5 col-span-2 sm:col-span-1">
+                    <span className="block text-[10px] font-semibold text-slate-500">
+                      Rotate (°)
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        title="Rotate -90°"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          updateElement(el.id, (cur) => ({
+                            ...cur,
+                            rotationDeg: (((cur.rotationDeg ?? 0) - 90) % 360 + 360) % 360,
+                          }));
+                        }}
+                        className="p-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-600"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                      </button>
+                      <input
+                        type="number"
+                        min={-360}
+                        max={360}
+                        step={5}
+                        value={Math.round(el.rotationDeg ?? 0)}
+                        onChange={(e) => {
+                          const parsed = parseFloat(e.target.value);
+                          if (!Number.isNaN(parsed)) {
+                            updateElement(el.id, (cur) => ({
+                              ...cur,
+                              rotationDeg: ((parsed % 360) + 360) % 360,
+                            }));
+                          }
+                        }}
+                        className="w-full min-w-[44px] px-1.5 py-1 text-xs font-mono border border-slate-300 rounded-lg bg-white text-center focus:outline-none focus:border-sky-600"
+                      />
+                      <button
+                        type="button"
+                        title="Rotate +90°"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          updateElement(el.id, (cur) => ({
+                            ...cur,
+                            rotationDeg: ((cur.rotationDeg ?? 0) + 90) % 360,
+                          }));
+                        }}
+                        className="p-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-600"
+                      >
+                        <RotateCw className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
                 {/* Type-Specific Controls */}
@@ -359,7 +413,7 @@ const LetteringBoxFields: React.FC<{
       />
     </label>
 
-    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+    <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
       <NumField
         label="Letter H (mm)"
         value={el.letterHeightMm}
@@ -393,7 +447,7 @@ const LetteringBoxFields: React.FC<{
         onChange={(v) => onUpdate({ wordSpacingMm: Math.max(1, Math.min(15, v)) })}
       />
       <label className="block space-y-0.5">
-        <span className="block text-[10px] font-semibold text-slate-500">Align</span>
+        <span className="block text-[10px] font-semibold text-slate-500">H-Align</span>
         <select
           value={el.align}
           onChange={(e) => onUpdate({ align: e.target.value as 'left' | 'center' | 'right' })}
@@ -402,6 +456,20 @@ const LetteringBoxFields: React.FC<{
           <option value="left">Left</option>
           <option value="center">Center</option>
           <option value="right">Right</option>
+        </select>
+      </label>
+      <label className="block space-y-0.5">
+        <span className="block text-[10px] font-semibold text-slate-500">V-Align</span>
+        <select
+          value={el.verticalAlign ?? 'middle'}
+          onChange={(e) =>
+            onUpdate({ verticalAlign: e.target.value as 'top' | 'middle' | 'bottom' })
+          }
+          className="w-full px-2 py-1 text-xs border border-slate-300 rounded-lg bg-white"
+        >
+          <option value="top">Top</option>
+          <option value="middle">Middle</option>
+          <option value="bottom">Bottom</option>
         </select>
       </label>
     </div>

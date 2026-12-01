@@ -264,13 +264,18 @@ describe('Light-Grey Handwritten A4 Guide PDF Generator (pdf-lib)', () => {
       letterBox.text = 'CUSTOM BOX';
       letterBox.letterHeightMm = 8;
       letterBox.letterWidthMm = 6;
+      letterBox.align = 'center';
+      letterBox.verticalAlign = 'middle';
+      letterBox.rotationDeg = 90;
       letterBox.showLetterBoxes = true;
       letterBox.showOuterBox = true;
       letterBox.showTextInPdf = true;
     }
     const graphEl = createFreeformElement('graph', 1);
+    graphEl.rotationDeg = 15;
     const gridEl = createFreeformElement('square-grid', 2);
     const tableEl = createFreeformElement('table', 3);
+    tableEl.rotationDeg = 45;
     const ruledEl = createFreeformElement('ruled-lines', 4);
 
     if (customWithEls.type === 'custom') {

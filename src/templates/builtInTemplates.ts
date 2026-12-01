@@ -481,6 +481,8 @@ export function createFreeformElement(
         lineSpacingMm: 5,
         underline: true,
         align: 'left',
+        verticalAlign: 'middle',
+        rotationDeg: 0,
         showLetterBoxes: true,
         showOuterBox: true,
         showTextInPdf: false,

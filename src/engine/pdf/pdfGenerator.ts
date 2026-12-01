@@ -1192,18 +1192,43 @@ class LightGreySheetBuilder {
     const annotCol = pdfGrey(this.palette.annotationLum);
 
     for (const el of elements) {
+      const rotDeg = el.rotationDeg ?? 0;
+      const rad = (rotDeg * Math.PI) / 180;
+      const cosR = Math.cos(rad);
+      const sinR = Math.sin(rad);
+      const cxMm = el.xMm + el.widthMm / 2;
+      const cyMm = el.yMm + el.heightMm / 2;
+      const pt = (x: number, y: number) => {
+        if (!rotDeg) return { x: mmX(x), y: mmY(y) };
+        const dx = x - cxMm;
+        const dy = y - cyMm;
+        const rx = cxMm + dx * cosR - dy * sinR;
+        const ry = cyMm + dx * sinR + dy * cosR;
+        return { x: mmX(rx), y: mmY(ry) };
+      };
+      const drawRotRect = (
+        x: number,
+        y: number,
+        w: number,
+        h: number,
+        color: ReturnType<typeof pdfGrey>,
+        thickness: number
+      ) => {
+        const p1 = pt(x, y);
+        const p2 = pt(x + w, y);
+        const p3 = pt(x + w, y + h);
+        const p4 = pt(x, y + h);
+        this.page.drawLine({ start: p1, end: p2, thickness, color });
+        this.page.drawLine({ start: p2, end: p3, thickness, color });
+        this.page.drawLine({ start: p3, end: p4, thickness, color });
+        this.page.drawLine({ start: p4, end: p1, thickness, color });
+      };
+
       switch (el.kind) {
         case 'lettering-box': {
           const padMm = el.showOuterBox ? 2.5 : 0;
           if (el.showOuterBox) {
-            this.page.drawRectangle({
-              x: mmX(el.xMm),
-              y: mmY(el.yMm + el.heightMm),
-              width: el.widthMm * MM_TO_PT,
-              height: el.heightMm * MM_TO_PT,
-              borderColor: borderCol,
-              borderWidth: 0.7,
-            });
+            drawRotRect(el.xMm, el.yMm, el.widthMm, el.heightMm, borderCol, 0.7);
           }
 
           const style: LetteringStyleSpec = {
@@ -1217,11 +1242,35 @@ class LightGreySheetBuilder {
             underline: el.underline,
           };
 
+          const innerWMm = Math.max(10, el.widthMm - padMm * 2);
+          const anchorXMm =
+            el.align === 'center'
+              ? el.xMm + el.widthMm / 2
+              : el.align === 'right'
+                ? el.xMm + el.widthMm - padMm
+                : el.xMm + padMm;
+
+          const prelim = computeLetteringLayout({
+            text: (el.text || 'TEXT').toUpperCase(),
+            xMm: anchorXMm,
+            yTopMm: 0,
+            maxWidthMm: innerWMm,
+            align: el.align,
+            style,
+          });
+          const vAlign = el.verticalAlign ?? 'middle';
+          const startYMm =
+            vAlign === 'bottom'
+              ? el.yMm + Math.max(padMm, el.heightMm - padMm - prelim.totalHeightMm)
+              : vAlign === 'middle'
+                ? el.yMm + Math.max(padMm, (el.heightMm - prelim.totalHeightMm) / 2)
+                : el.yMm + padMm;
+
           const layout = computeLetteringLayout({
             text: (el.text || 'TEXT').toUpperCase(),
-            xMm: el.xMm + padMm,
-            yTopMm: el.yMm + padMm,
-            maxWidthMm: Math.max(10, el.widthMm - padMm * 2),
+            xMm: anchorXMm,
+            yTopMm: startYMm,
+            maxWidthMm: innerWMm,
             align: el.align,
             style,
           });
@@ -1230,34 +1279,27 @@ class LightGreySheetBuilder {
             if (el.showLetterBoxes) {
               const bandW = Math.max(line.widthMm, 8);
               this.page.drawLine({
-                start: { x: mmX(line.xMm), y: mmY(line.yTopMm) },
-                end: { x: mmX(line.xMm + bandW), y: mmY(line.yTopMm) },
+                start: pt(line.xMm, line.yTopMm),
+                end: pt(line.xMm + bandW, line.yTopMm),
                 thickness: 0.35,
                 color: secondaryCol,
                 dashArray: [2, 1.5],
               });
               this.page.drawLine({
-                start: { x: mmX(line.xMm), y: mmY(line.baselineMm) },
-                end: { x: mmX(line.xMm + bandW), y: mmY(line.baselineMm) },
+                start: pt(line.xMm, line.baselineMm),
+                end: pt(line.xMm + bandW, line.baselineMm),
                 thickness: 0.45,
                 color: primaryCol,
               });
               for (const g of line.glyphs) {
-                this.page.drawRectangle({
-                  x: mmX(g.xMm),
-                  y: mmY(g.yTopMm + g.heightMm),
-                  width: g.widthMm * MM_TO_PT,
-                  height: g.heightMm * MM_TO_PT,
-                  borderColor: minorCol,
-                  borderWidth: 0.3,
-                });
+                drawRotRect(g.xMm, g.yTopMm, g.widthMm, g.heightMm, minorCol, 0.3);
               }
             }
             if (el.underline && !el.showTextInPdf && !this.includeTypedTopics) {
               const bandW = Math.max(line.widthMm, 8);
               this.page.drawLine({
-                start: { x: mmX(line.xMm), y: mmY(line.baselineMm + 1) },
-                end: { x: mmX(line.xMm + bandW), y: mmY(line.baselineMm + 1) },
+                start: pt(line.xMm, line.baselineMm + 1),
+                end: pt(line.xMm + bandW, line.baselineMm + 1),
                 thickness: 0.45,
                 color: secondaryCol,
               });
@@ -1265,7 +1307,31 @@ class LightGreySheetBuilder {
           }
 
           if (el.showTextInPdf || this.includeTypedTopics) {
-            drawVectorLettering(this.page, layout, this.palette.primaryGuideLum);
+            const strokePt = layout.strokeWidthMm * MM_TO_PT;
+            for (const line of layout.lines) {
+              for (const poly of line.polylines) {
+                for (let i = 0; i < poly.length - 1; i++) {
+                  const [x1, y1] = poly[i];
+                  const [x2, y2] = poly[i + 1];
+                  this.page.drawLine({
+                    start: pt(x1, y1),
+                    end: pt(x2, y2),
+                    thickness: strokePt,
+                    color: primaryCol,
+                    lineCap: LineCapStyle.Round,
+                  });
+                }
+              }
+              if (line.underline) {
+                this.page.drawLine({
+                  start: pt(line.underline.x1, line.underline.y1),
+                  end: pt(line.underline.x2, line.underline.y2),
+                  thickness: Math.max(0.45, strokePt * 0.8),
+                  color: primaryCol,
+                  lineCap: LineCapStyle.Round,
+                });
+              }
+            }
           }
           break;
         }
@@ -1277,8 +1343,8 @@ class LightGreySheetBuilder {
           for (let c = 0; c <= el.cols; c++) {
             const isMajor = el.majorEvery > 0 && c % el.majorEvery === 0;
             this.page.drawLine({
-              start: { x: mmX(el.xMm + c * sq), y: mmY(el.yMm) },
-              end: { x: mmX(el.xMm + c * sq), y: mmY(el.yMm + h) },
+              start: pt(el.xMm + c * sq, el.yMm),
+              end: pt(el.xMm + c * sq, el.yMm + h),
               thickness: isMajor ? 0.5 : 0.25,
               color: isMajor ? primaryCol : minorCol,
             });
@@ -1286,8 +1352,8 @@ class LightGreySheetBuilder {
           for (let r = 0; r <= el.rows; r++) {
             const isMajor = el.majorEvery > 0 && r % el.majorEvery === 0;
             this.page.drawLine({
-              start: { x: mmX(el.xMm), y: mmY(el.yMm + r * sq) },
-              end: { x: mmX(el.xMm + w), y: mmY(el.yMm + r * sq) },
+              start: pt(el.xMm, el.yMm + r * sq),
+              end: pt(el.xMm + w, el.yMm + r * sq),
               thickness: isMajor ? 0.5 : 0.25,
               color: isMajor ? primaryCol : minorCol,
             });
@@ -1306,8 +1372,8 @@ class LightGreySheetBuilder {
             const isMajor = i % subs === 0;
             const xPos = el.xMm + (i * sq) / subs;
             this.page.drawLine({
-              start: { x: mmX(xPos), y: mmY(el.yMm) },
-              end: { x: mmX(xPos), y: mmY(el.yMm + h) },
+              start: pt(xPos, el.yMm),
+              end: pt(xPos, el.yMm + h),
               thickness: isMajor ? 0.48 : 0.2,
               color: isMajor ? primaryCol : minorCol,
             });
@@ -1316,8 +1382,8 @@ class LightGreySheetBuilder {
             const isMajor = j % subs === 0;
             const yPos = el.yMm + (j * sq) / subs;
             this.page.drawLine({
-              start: { x: mmX(el.xMm), y: mmY(yPos) },
-              end: { x: mmX(el.xMm + w), y: mmY(yPos) },
+              start: pt(el.xMm, yPos),
+              end: pt(el.xMm + w, yPos),
               thickness: isMajor ? 0.48 : 0.2,
               color: isMajor ? primaryCol : minorCol,
             });
@@ -1325,59 +1391,58 @@ class LightGreySheetBuilder {
 
           if (gc.showAxes) {
             this.page.drawLine({
-              start: { x: mmX(el.xMm), y: mmY(el.yMm + h) },
-              end: { x: mmX(el.xMm + w), y: mmY(el.yMm + h) },
+              start: pt(el.xMm, el.yMm + h),
+              end: pt(el.xMm + w, el.yMm + h),
               thickness: 0.85,
               color: borderCol,
             });
             this.page.drawLine({
-              start: { x: mmX(el.xMm), y: mmY(el.yMm) },
-              end: { x: mmX(el.xMm), y: mmY(el.yMm + h) },
+              start: pt(el.xMm, el.yMm),
+              end: pt(el.xMm, el.yMm + h),
               thickness: 0.85,
               color: borderCol,
             });
           }
 
           if (gc.showScaleBox && w >= 45 && h >= 25) {
-            this.page.drawRectangle({
-              x: mmX(el.xMm + w - 40),
-              y: mmY(el.yMm + 17),
-              width: 37 * MM_TO_PT,
-              height: 14 * MM_TO_PT,
-              borderColor: primaryCol,
-              borderWidth: 0.5,
-            });
+            drawRotRect(el.xMm + w - 40, el.yMm + 3, 37, 14, primaryCol, 0.5);
             if (this.showAnnotations) {
+              const sp = pt(el.xMm + w - 38, el.yMm + 7.5);
               this.page.drawText('SCALE:', {
-                x: mmX(el.xMm + w - 38),
-                y: mmY(el.yMm + 7.5),
+                x: sp.x,
+                y: sp.y,
                 size: 6.5,
                 font: this.fonts.regular,
                 color: annotCol,
+                rotate: rotDeg ? degrees(-rotDeg) : undefined,
               });
             }
           }
 
           if (this.showPrompts && el.title.trim()) {
             const tStr = sanitizePdfText(el.title);
-            const tw = this.fonts.regular.widthOfTextAtSize(tStr, 7.5);
+            const twMm = this.fonts.regular.widthOfTextAtSize(tStr, 7.5) / MM_TO_PT;
+            const tp = pt(el.xMm + w / 2 - twMm / 2, el.yMm - 2.5);
             this.page.drawText(tStr, {
-              x: mmX(el.xMm + w / 2) - tw / 2,
-              y: mmY(el.yMm - 2.5),
+              x: tp.x,
+              y: tp.y,
               size: 7.5,
               font: this.fonts.regular,
               color: annotCol,
+              rotate: rotDeg ? degrees(-rotDeg) : undefined,
             });
           }
           if (this.showPrompts && el.xAxisLabel.trim()) {
             const xStr = sanitizePdfText(el.xAxisLabel);
-            const xw = this.fonts.regular.widthOfTextAtSize(xStr, 7);
+            const xwMm = this.fonts.regular.widthOfTextAtSize(xStr, 7) / MM_TO_PT;
+            const xp = pt(el.xMm + w / 2 - xwMm / 2, el.yMm + h + 5.5);
             this.page.drawText(xStr, {
-              x: mmX(el.xMm + w / 2) - xw / 2,
-              y: mmY(el.yMm + h + 5.5),
+              x: xp.x,
+              y: xp.y,
               size: 7,
               font: this.fonts.regular,
               color: annotCol,
+              rotate: rotDeg ? degrees(-rotDeg) : undefined,
             });
           }
           break;
@@ -1390,28 +1455,23 @@ class LightGreySheetBuilder {
           const rowH = el.heightMm / totalRows;
 
           if (this.showPrompts && el.title.trim()) {
+            const tp = pt(el.xMm, el.yMm - 2);
             this.page.drawText(sanitizePdfText(el.title), {
-              x: mmX(el.xMm),
-              y: mmY(el.yMm - 2),
+              x: tp.x,
+              y: tp.y,
               size: 7.5,
               font: this.fonts.regular,
               color: annotCol,
+              rotate: rotDeg ? degrees(-rotDeg) : undefined,
             });
           }
 
-          this.page.drawRectangle({
-            x: mmX(el.xMm),
-            y: mmY(el.yMm + el.heightMm),
-            width: el.widthMm * MM_TO_PT,
-            height: el.heightMm * MM_TO_PT,
-            borderColor: borderCol,
-            borderWidth: 0.7,
-          });
+          drawRotRect(el.xMm, el.yMm, el.widthMm, el.heightMm, borderCol, 0.7);
 
           for (let ri = 1; ri < totalRows; ri++) {
             this.page.drawLine({
-              start: { x: mmX(el.xMm), y: mmY(el.yMm + ri * rowH) },
-              end: { x: mmX(el.xMm + el.widthMm), y: mmY(el.yMm + ri * rowH) },
+              start: pt(el.xMm, el.yMm + ri * rowH),
+              end: pt(el.xMm + el.widthMm, el.yMm + ri * rowH),
               thickness: ri === 1 ? 0.65 : 0.4,
               color: ri === 1 ? borderCol : primaryCol,
             });
@@ -1419,8 +1479,8 @@ class LightGreySheetBuilder {
 
           for (let ci = 1; ci < cols; ci++) {
             this.page.drawLine({
-              start: { x: mmX(el.xMm + ci * colW), y: mmY(el.yMm) },
-              end: { x: mmX(el.xMm + ci * colW), y: mmY(el.yMm + el.heightMm) },
+              start: pt(el.xMm + ci * colW, el.yMm),
+              end: pt(el.xMm + ci * colW, el.yMm + el.heightMm),
               thickness: 0.4,
               color: primaryCol,
             });
@@ -1430,13 +1490,15 @@ class LightGreySheetBuilder {
             el.headers.forEach((h, ci) => {
               const txt = sanitizePdfText(h);
               if (!txt) return;
-              const tw = this.fonts.regular.widthOfTextAtSize(txt, 7);
+              const twMm = this.fonts.regular.widthOfTextAtSize(txt, 7) / MM_TO_PT;
+              const hp = pt(el.xMm + ci * colW + colW / 2 - twMm / 2, el.yMm + rowH * 0.68);
               this.page.drawText(txt, {
-                x: mmX(el.xMm + ci * colW + colW / 2) - tw / 2,
-                y: mmY(el.yMm + rowH * 0.68),
+                x: hp.x,
+                y: hp.y,
                 size: 7,
                 font: this.fonts.regular,
                 color: annotCol,
+                rotate: rotDeg ? degrees(-rotDeg) : undefined,
               });
             });
           }
@@ -1446,20 +1508,22 @@ class LightGreySheetBuilder {
         case 'ruled-lines': {
           const startY = el.title.trim() ? el.yMm + 5 : el.yMm + 2;
           if (this.showPrompts && el.title.trim()) {
+            const tp = pt(el.xMm, el.yMm + 3.2);
             this.page.drawText(sanitizePdfText(el.title), {
-              x: mmX(el.xMm),
-              y: mmY(el.yMm + 3.2),
+              x: tp.x,
+              y: tp.y,
               size: 7.5,
               font: this.fonts.regular,
               color: annotCol,
+              rotate: rotDeg ? degrees(-rotDeg) : undefined,
             });
           }
           for (let ri = 0; ri < el.rows; ri++) {
             const yPos = startY + (ri + 1) * el.lineSpacingMm;
             if (yPos > el.yMm + el.heightMm + 1) break;
             this.page.drawLine({
-              start: { x: mmX(el.xMm), y: mmY(yPos) },
-              end: { x: mmX(el.xMm + el.widthMm), y: mmY(yPos) },
+              start: pt(el.xMm, yPos),
+              end: pt(el.xMm + el.widthMm, yPos),
               thickness: 0.45,
               color: primaryCol,
             });
