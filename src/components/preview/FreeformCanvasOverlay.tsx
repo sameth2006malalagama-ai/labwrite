@@ -9,6 +9,7 @@ import {
 } from '../../engine/lettering/layout';
 import { SvgLettering } from '../../engine/lettering/svgRenderer';
 import { GreyGuidePalette } from '../../engine/pdf/greyPalette';
+import { getMergeAt } from '../../utils/tableMerges';
 
 interface FreeformCanvasOverlayProps {
   elements: FreeformElement[];
@@ -555,6 +556,7 @@ export const FreeformCanvasOverlay: React.FC<FreeformCanvasOverlayProps> = ({
                 const totalRows = el.rows + 1;
                 const colW = el.widthMm / cols;
                 const rowH = el.heightMm / totalRows;
+                const merges = el.merges ?? [];
                 return (
                   <g>
                     {(showAnnotations || isReferenceView) && el.title && (
@@ -569,6 +571,44 @@ export const FreeformCanvasOverlay: React.FC<FreeformCanvasOverlayProps> = ({
                         {el.title}
                       </text>
                     )}
+                    {Array.from({ length: totalRows }).map((_, ri) =>
+                      Array.from({ length: cols }).map((__, ci) => {
+                        const st = getMergeAt(merges, ri, ci);
+                        if (st.type === 'covered') return null;
+                        const cSpan = st.type === 'anchor' ? st.merge.colSpan : 1;
+                        const rSpan = st.type === 'anchor' ? st.merge.rowSpan : 1;
+                        const x = ci * colW;
+                        const y = ri * rowH;
+                        const w = cSpan * colW;
+                        const h = rSpan * rowH;
+                        return (
+                          <g key={`cell-${ri}-${ci}`}>
+                            <rect
+                              x={x}
+                              y={y}
+                              width={w}
+                              height={h}
+                              fill="none"
+                              stroke={ri === 0 ? strokeBorder : strokePrimary}
+                              strokeWidth={ri === 0 ? 0.35 : 0.22}
+                            />
+                            {ri === 0 && (isReferenceView || showAnnotations) && (
+                              <text
+                                x={x + w / 2}
+                                y={y + h * 0.65}
+                                textAnchor="middle"
+                                fontSize={2.5}
+                                fontWeight={600}
+                                fill={textColor}
+                                fontFamily="Inter, sans-serif"
+                              >
+                                {el.headers[ci]}
+                              </text>
+                            )}
+                          </g>
+                        );
+                      })
+                    )}
                     <rect
                       x={0}
                       y={0}
@@ -578,43 +618,6 @@ export const FreeformCanvasOverlay: React.FC<FreeformCanvasOverlayProps> = ({
                       stroke={strokeBorder}
                       strokeWidth={0.35}
                     />
-                    {Array.from({ length: totalRows - 1 }).map((_, ri) => (
-                      <line
-                        key={`tr-${ri}`}
-                        x1={0}
-                        y1={(ri + 1) * rowH}
-                        x2={el.widthMm}
-                        y2={(ri + 1) * rowH}
-                        stroke={ri === 0 ? strokeBorder : strokePrimary}
-                        strokeWidth={ri === 0 ? 0.35 : 0.2}
-                      />
-                    ))}
-                    {Array.from({ length: cols - 1 }).map((_, ci) => (
-                      <line
-                        key={`tc-${ci}`}
-                        x1={(ci + 1) * colW}
-                        y1={0}
-                        x2={(ci + 1) * colW}
-                        y2={el.heightMm}
-                        stroke={strokePrimary}
-                        strokeWidth={0.22}
-                      />
-                    ))}
-                    {(isReferenceView || showAnnotations) &&
-                      el.headers.map((h, ci) => (
-                        <text
-                          key={`th-${ci}`}
-                          x={ci * colW + colW / 2}
-                          y={rowH * 0.65}
-                          textAnchor="middle"
-                          fontSize={2.5}
-                          fontWeight={600}
-                          fill={textColor}
-                          fontFamily="Inter, sans-serif"
-                        >
-                          {h}
-                        </text>
-                      ))}
                   </g>
                 );
               })()}

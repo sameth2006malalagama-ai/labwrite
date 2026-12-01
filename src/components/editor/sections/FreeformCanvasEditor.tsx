@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlignLeft,
+  Columns,
   Copy,
   Grid,
   LineChart,
@@ -8,10 +9,17 @@ import {
   Plus,
   RotateCcw,
   RotateCw,
+  Rows,
   Table2,
   Trash2,
   Type,
+  X,
 } from 'lucide-react';
+import {
+  addMergeRegion,
+  clampMerges,
+  removeMergeAt,
+} from '../../../utils/tableMerges';
 import {
   FreeformElement,
   FreeformElementKind,
@@ -684,11 +692,24 @@ const TableElementFields: React.FC<{
   el: FreeformTableElement;
   onUpdate: (patch: Partial<FreeformTableElement>) => void;
 }> = ({ el, onUpdate }) => {
+  const [mergeRow, setMergeRow] = useState<number>(0);
+  const [mergeCol, setMergeCol] = useState<number>(0);
+  const [mergeColSpan, setMergeColSpan] = useState<number>(2);
+  const [mergeRowSpan, setMergeRowSpan] = useState<number>(1);
+
+  const totalGridRows = el.rows + 1;
+  const totalCols = el.headers.length;
+  const merges = el.merges ?? [];
+
   const updateColCount = (count: number) => {
     const c = Math.max(1, Math.min(10, count));
     const headers = Array.from({ length: c }, (_, i) => el.headers[i] ?? `Col ${i + 1}`);
     const cells = el.cells.map((row) => Array.from({ length: c }, (_, i) => row[i] ?? ''));
-    onUpdate({ headers, cells });
+    onUpdate({
+      headers,
+      cells,
+      merges: clampMerges(merges, totalGridRows, c),
+    });
   };
   const updateRowCount = (count: number) => {
     const r = Math.max(1, Math.min(25, count));
@@ -699,6 +720,7 @@ const TableElementFields: React.FC<{
       rows: r,
       cells,
       heightMm: Math.min(250, (r + 1) * el.rowHeightMm),
+      merges: clampMerges(merges, r + 1, totalCols),
     });
   };
   return (
@@ -759,6 +781,109 @@ const TableElementFields: React.FC<{
             />
           ))}
         </div>
+      </div>
+
+      {/* Merge Columns & Merge Rows */}
+      <div className="space-y-1.5 pt-2 border-t border-slate-100">
+        <span className="block text-[10px] font-semibold text-slate-500">
+          Merge Columns & Rows
+        </span>
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 items-end">
+          <label className="block space-y-0.5">
+            <span className="block text-[10px] text-slate-500">Start Row</span>
+            <select
+              value={mergeRow}
+              onChange={(e) => {
+                const r = Number(e.target.value);
+                setMergeRow(r);
+                if (r === 0) setMergeRowSpan(1);
+              }}
+              className="w-full px-1.5 py-1 text-xs border border-slate-300 rounded-lg bg-white"
+            >
+              <option value={0}>Header</option>
+              {Array.from({ length: el.rows }).map((_, ri) => (
+                <option key={ri} value={ri + 1}>
+                  Row {ri + 1}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block space-y-0.5">
+            <span className="block text-[10px] text-slate-500">Start Col</span>
+            <select
+              value={mergeCol}
+              onChange={(e) => setMergeCol(Number(e.target.value))}
+              className="w-full px-1.5 py-1 text-xs border border-slate-300 rounded-lg bg-white"
+            >
+              {el.headers.map((_, ci) => (
+                <option key={ci} value={ci}>
+                  Col {ci + 1}
+                </option>
+              ))}
+            </select>
+          </label>
+          <NumField
+            label="Merge Cols"
+            value={mergeColSpan}
+            min={1}
+            max={Math.max(1, totalCols - mergeCol)}
+            onChange={(v) => setMergeColSpan(Math.max(1, Math.round(v)))}
+          />
+          <NumField
+            label="Merge Rows"
+            value={mergeRow === 0 ? 1 : mergeRowSpan}
+            min={1}
+            max={mergeRow === 0 ? 1 : Math.max(1, totalGridRows - mergeRow)}
+            onChange={(v) => setMergeRowSpan(mergeRow === 0 ? 1 : Math.max(1, Math.round(v)))}
+          />
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              const next = addMergeRegion(
+                merges,
+                {
+                  row: mergeRow,
+                  col: mergeCol,
+                  colSpan: mergeColSpan,
+                  rowSpan: mergeRow === 0 ? 1 : mergeRowSpan,
+                },
+                totalGridRows,
+                totalCols
+              );
+              onUpdate({ merges: next });
+            }}
+            className="inline-flex items-center justify-center gap-1 px-2 py-1 text-xs font-semibold rounded-lg bg-navy-900 text-white hover:bg-navy-800"
+          >
+            <Columns className="w-3 h-3" />
+            <Rows className="w-3 h-3" />
+            Merge
+          </button>
+        </div>
+
+        {merges.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {merges.map((m) => (
+              <span
+                key={m.id}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-[10px] font-mono text-sky-900"
+              >
+                {m.row === 0 ? 'Hdr' : `R${m.row}`}C{m.col + 1} ({m.colSpan}c×{m.rowSpan}r)
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onUpdate({ merges: removeMergeAt(merges, m.row, m.col) });
+                  }}
+                  className="text-sky-600 hover:text-red-600"
+                  title="Unmerge"
+                >
+                  <X className="w-2.5 h-2.5" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

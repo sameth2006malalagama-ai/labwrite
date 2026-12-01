@@ -22,6 +22,7 @@ import {
   getDefaultGraphGridConfig,
   getDefaultPageLayout,
 } from '../../templates/builtInTemplates';
+import { getMergeAt } from '../../utils/tableMerges';
 import {
   A4_HEIGHT_MM,
   A4_WIDTH_MM,
@@ -818,9 +819,17 @@ class LightGreySheetBuilder {
         this.cursorYMm += groupH;
       }
 
+      const merges = table.merges ?? [];
       x = CONTENT_LEFT_MM;
       table.columns.forEach((col, i) => {
-        const w = colWidthsMm[i];
+        const wSingle = colWidthsMm[i];
+        const st = getMergeAt(merges, 0, i);
+        if (st.type === 'covered') {
+          x += wSingle;
+          return;
+        }
+        const cSpan = st.type === 'anchor' ? st.merge.colSpan : 1;
+        const w = colWidthsMm.slice(i, i + cSpan).reduce((acc, cw) => acc + cw, 0);
         this.page.drawRectangle({
           x: mmX(x),
           y: mmY(this.cursorYMm + headH),
@@ -852,7 +861,7 @@ class LightGreySheetBuilder {
             });
           }
         }
-        x += w;
+        x += wSingle;
       });
       this.cursorYMm += headH;
     };
@@ -860,23 +869,39 @@ class LightGreySheetBuilder {
     drawHeader();
 
     const rowH = 9;
+    const merges = table.merges ?? [];
     for (let r = 0; r < rowCount; r++) {
-      if (this.cursorYMm + rowH > MAX_Y_MM) {
+      let maxRowSpanStartingHere = 1;
+      for (let i = 0; i < table.columns.length; i++) {
+        const st = getMergeAt(merges, r + 1, i);
+        if (st.type === 'anchor' && st.merge.rowSpan > maxRowSpanStartingHere) {
+          maxRowSpanStartingHere = st.merge.rowSpan;
+        }
+      }
+      if (this.cursorYMm + rowH * maxRowSpanStartingHere > MAX_Y_MM) {
         this.newSheet();
         drawHeader();
       }
       let x = CONTENT_LEFT_MM;
       table.columns.forEach((_, i) => {
-        const w = colWidthsMm[i];
+        const wSingle = colWidthsMm[i];
+        const st = getMergeAt(merges, r + 1, i);
+        if (st.type === 'covered') {
+          x += wSingle;
+          return;
+        }
+        const cSpan = st.type === 'anchor' ? st.merge.colSpan : 1;
+        const rSpan = st.type === 'anchor' ? Math.min(st.merge.rowSpan, rowCount - r) : 1;
+        const w = colWidthsMm.slice(i, i + cSpan).reduce((acc, cw) => acc + cw, 0);
         this.page.drawRectangle({
           x: mmX(x),
-          y: mmY(this.cursorYMm + rowH),
+          y: mmY(this.cursorYMm + rowH * rSpan),
           width: w * MM_TO_PT,
-          height: rowH * MM_TO_PT,
+          height: rowH * rSpan * MM_TO_PT,
           borderColor: cellColor,
           borderWidth: 0.45,
         });
-        x += w;
+        x += wSingle;
       });
       this.cursorYMm += rowH;
     }
@@ -1453,6 +1478,7 @@ class LightGreySheetBuilder {
           const totalRows = Math.max(1, el.rows) + 1;
           const colW = el.widthMm / cols;
           const rowH = el.heightMm / totalRows;
+          const merges = el.merges ?? [];
 
           if (this.showPrompts && el.title.trim()) {
             const tp = pt(el.xMm, el.yMm - 2);
@@ -1466,42 +1492,45 @@ class LightGreySheetBuilder {
             });
           }
 
+          for (let ri = 0; ri < totalRows; ri++) {
+            for (let ci = 0; ci < cols; ci++) {
+              const st = getMergeAt(merges, ri, ci);
+              if (st.type === 'covered') continue;
+              const cSpan = st.type === 'anchor' ? st.merge.colSpan : 1;
+              const rSpan = st.type === 'anchor' ? st.merge.rowSpan : 1;
+              const cellX = el.xMm + ci * colW;
+              const cellY = el.yMm + ri * rowH;
+              const cellW = cSpan * colW;
+              const cellH = rSpan * rowH;
+
+              drawRotRect(
+                cellX,
+                cellY,
+                cellW,
+                cellH,
+                ri === 0 ? borderCol : primaryCol,
+                ri === 0 ? 0.6 : 0.4
+              );
+
+              if (ri === 0 && this.showPrompts) {
+                const txt = sanitizePdfText(el.headers[ci] ?? '');
+                if (txt) {
+                  const twMm = this.fonts.regular.widthOfTextAtSize(txt, 7) / MM_TO_PT;
+                  const hp = pt(cellX + cellW / 2 - twMm / 2, cellY + cellH * 0.68);
+                  this.page.drawText(txt, {
+                    x: hp.x,
+                    y: hp.y,
+                    size: 7,
+                    font: this.fonts.regular,
+                    color: annotCol,
+                    rotate: rotDeg ? degrees(-rotDeg) : undefined,
+                  });
+                }
+              }
+            }
+          }
+
           drawRotRect(el.xMm, el.yMm, el.widthMm, el.heightMm, borderCol, 0.7);
-
-          for (let ri = 1; ri < totalRows; ri++) {
-            this.page.drawLine({
-              start: pt(el.xMm, el.yMm + ri * rowH),
-              end: pt(el.xMm + el.widthMm, el.yMm + ri * rowH),
-              thickness: ri === 1 ? 0.65 : 0.4,
-              color: ri === 1 ? borderCol : primaryCol,
-            });
-          }
-
-          for (let ci = 1; ci < cols; ci++) {
-            this.page.drawLine({
-              start: pt(el.xMm + ci * colW, el.yMm),
-              end: pt(el.xMm + ci * colW, el.yMm + el.heightMm),
-              thickness: 0.4,
-              color: primaryCol,
-            });
-          }
-
-          if (this.showPrompts) {
-            el.headers.forEach((h, ci) => {
-              const txt = sanitizePdfText(h);
-              if (!txt) return;
-              const twMm = this.fonts.regular.widthOfTextAtSize(txt, 7) / MM_TO_PT;
-              const hp = pt(el.xMm + ci * colW + colW / 2 - twMm / 2, el.yMm + rowH * 0.68);
-              this.page.drawText(txt, {
-                x: hp.x,
-                y: hp.y,
-                size: 7,
-                font: this.fonts.regular,
-                color: annotCol,
-                rotate: rotDeg ? degrees(-rotDeg) : undefined,
-              });
-            });
-          }
           break;
         }
 

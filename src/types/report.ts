@@ -83,6 +83,16 @@ export interface FreeformSquareGridElement extends FreeformElementBase {
   majorEvery: number;
 }
 
+export interface TableMergeRegion {
+  id: string;
+  /** 0 = header row; 1..N = 1-based data row index */
+  row: number;
+  /** 0-based column index */
+  col: number;
+  rowSpan: number;
+  colSpan: number;
+}
+
 export interface FreeformTableElement extends FreeformElementBase {
   kind: 'table';
   title: string;
@@ -90,6 +100,7 @@ export interface FreeformTableElement extends FreeformElementBase {
   rows: number;
   rowHeightMm: number;
   cells: string[][];
+  merges?: TableMergeRegion[];
 }
 
 export interface FreeformRuledLinesElement extends FreeformElementBase {
@@ -145,6 +156,7 @@ export interface DataTable {
   caption?: string;
   columns: TableColumn[];
   rows: string[][];
+  merges?: TableMergeRegion[];
 }
 
 export interface ConditionItem {

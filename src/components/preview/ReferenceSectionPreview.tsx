@@ -1,13 +1,16 @@
 import React from 'react';
 import { DataTable, ReportSection } from '../../types/report';
 import { getDefaultGraphGridConfig } from '../../templates/builtInTemplates';
+import { getMergeAt } from '../../utils/tableMerges';
 
 interface ReferenceSectionPreviewProps {
   section: ReportSection;
   labDate: string;
 }
 
-const ReferenceTableBlock: React.FC<{ table: DataTable }> = ({ table }) => (
+const ReferenceTableBlock: React.FC<{ table: DataTable }> = ({ table }) => {
+  const merges = table.merges ?? [];
+  return (
   <div className="space-y-1">
     {table.title && (
       <div className="text-[9.5px] font-bold text-slate-900">{table.title}</div>
@@ -15,15 +18,21 @@ const ReferenceTableBlock: React.FC<{ table: DataTable }> = ({ table }) => (
     <table className="w-full border-collapse text-[8.5px]">
       <thead>
         <tr className="bg-slate-100/80">
-          {table.columns.map((col) => (
+          {table.columns.map((col, ci) => {
+            const st = getMergeAt(merges, 0, ci);
+            if (st.type === 'covered') return null;
+            const colSpan = st.type === 'anchor' ? st.merge.colSpan : 1;
+            return (
             <th
               key={col.id}
+              colSpan={colSpan}
               className="border border-slate-700 px-1.5 py-1 text-center font-semibold text-slate-900"
             >
               {col.label || 'Col'}
               {col.unit ? <span className="text-slate-600 font-normal"> ({col.unit})</span> : null}
             </th>
-          ))}
+            );
+          })}
         </tr>
       </thead>
       <tbody>
@@ -39,21 +48,30 @@ const ReferenceTableBlock: React.FC<{ table: DataTable }> = ({ table }) => (
         ) : (
           table.rows.slice(0, 14).map((row, ri) => (
             <tr key={ri}>
-              {table.columns.map((col, ci) => (
+              {table.columns.map((col, ci) => {
+                const st = getMergeAt(merges, ri + 1, ci);
+                if (st.type === 'covered') return null;
+                const colSpan = st.type === 'anchor' ? st.merge.colSpan : 1;
+                const rowSpan = st.type === 'anchor' ? st.merge.rowSpan : 1;
+                return (
                 <td
                   key={col.id}
-                  className="border border-slate-500 px-1.5 py-0.5 text-center font-mono text-slate-800"
+                  colSpan={colSpan}
+                  rowSpan={rowSpan}
+                  className="border border-slate-500 px-1.5 py-0.5 text-center font-mono text-slate-800 align-middle"
                 >
                   {row[ci] || '—'}
                 </td>
-              ))}
+                );
+              })}
             </tr>
           ))
         )}
       </tbody>
     </table>
   </div>
-);
+  );
+};
 
 export const ReferenceSectionPreview: React.FC<ReferenceSectionPreviewProps> = ({
   section,

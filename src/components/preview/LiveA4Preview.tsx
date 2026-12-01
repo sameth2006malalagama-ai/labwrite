@@ -18,6 +18,7 @@ import {
 } from '../../types/report';
 import { FreeformCanvasOverlay } from './FreeformCanvasOverlay';
 import { ReferenceSectionPreview } from './ReferenceSectionPreview';
+import { getMergeAt } from '../../utils/tableMerges';
 import {
   getDefaultGraphGridConfig,
   getDefaultPageLayout,
@@ -1104,6 +1105,7 @@ const LightGreyPreviewTable: React.FC<{
   showAnnotations: boolean;
 }> = ({ table, minRows, css, showAnnotations }) => {
   const rowCount = Math.max(minRows, table.rows.length);
+  const merges = table.merges ?? [];
   return (
     <div className="space-y-1">
       {showAnnotations && table.title && (
@@ -1117,9 +1119,14 @@ const LightGreyPreviewTable: React.FC<{
       >
         <thead>
           <tr>
-            {table.columns.map((c) => (
+            {table.columns.map((c, ci) => {
+              const st = getMergeAt(merges, 0, ci);
+              if (st.type === 'covered') return null;
+              const colSpan = st.type === 'anchor' ? st.merge.colSpan : 1;
+              return (
               <th
                 key={c.id}
+                colSpan={colSpan}
                 className="border px-1 py-1 text-center font-normal"
                 style={{ borderColor: css.border, color: css.annotation }}
               >
@@ -1130,19 +1137,28 @@ const LightGreyPreviewTable: React.FC<{
                   </>
                 )}
               </th>
-            ))}
+              );
+            })}
           </tr>
         </thead>
         <tbody>
           {Array.from({ length: rowCount }).map((_, rIdx) => (
             <tr key={rIdx}>
-              {table.columns.map((c) => (
+              {table.columns.map((c, ci) => {
+                const st = getMergeAt(merges, rIdx + 1, ci);
+                if (st.type === 'covered') return null;
+                const colSpan = st.type === 'anchor' ? st.merge.colSpan : 1;
+                const rowSpan = st.type === 'anchor' ? st.merge.rowSpan : 1;
+                return (
                 <td
                   key={c.id}
+                  colSpan={colSpan}
+                  rowSpan={rowSpan}
                   className="border h-5"
                   style={{ borderColor: css.primaryGuide }}
                 />
-              ))}
+                );
+              })}
             </tr>
           ))}
         </tbody>

@@ -276,6 +276,12 @@ describe('Light-Grey Handwritten A4 Guide PDF Generator (pdf-lib)', () => {
     const gridEl = createFreeformElement('square-grid', 2);
     const tableEl = createFreeformElement('table', 3);
     tableEl.rotationDeg = 45;
+    if (tableEl.kind === 'table') {
+      tableEl.merges = [
+        { id: 'm1', row: 0, col: 0, rowSpan: 1, colSpan: 2 },
+        { id: 'm2', row: 1, col: 2, rowSpan: 2, colSpan: 1 },
+      ];
+    }
     const ruledEl = createFreeformElement('ruled-lines', 4);
 
     if (customWithEls.type === 'custom') {
@@ -296,5 +302,23 @@ describe('Light-Grey Handwritten A4 Guide PDF Generator (pdf-lib)', () => {
     const loaded = await PDFDocument.load(pdfWithElements);
     expect(loaded.getPageCount()).toBe(1);
     expect(pdfWithElements.byteLength).toBeGreaterThan(pdfWithoutElements.byteLength);
+  });
+
+  it('exports standard tables with merged columns and merged rows cleanly', async () => {
+    const report = buildReport();
+    const tabSec = report.sections.find((s) => s.type === 'tabulation');
+    if (tabSec && tabSec.type === 'tabulation' && tabSec.data.tables[0]) {
+      tabSec.data.tables[0].merges = [
+        { id: 'hdr-merge', row: 0, col: 1, rowSpan: 1, colSpan: 2 },
+        { id: 'row-merge', row: 1, col: 0, rowSpan: 2, colSpan: 1 },
+      ];
+    }
+    const pdf = await generateLabReportPdf(report, {
+      scope: 'selected',
+      selectedSectionIds: tabSec ? [tabSec.id] : [],
+      visibilityMode: 'normal',
+    });
+    const loaded = await PDFDocument.load(pdf);
+    expect(loaded.getPageCount()).toBeGreaterThanOrEqual(1);
   });
 });

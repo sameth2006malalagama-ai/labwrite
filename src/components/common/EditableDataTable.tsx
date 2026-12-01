@@ -1,7 +1,13 @@
-import React from 'react';
-import { Copy, Plus, Trash2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { Columns, Copy, Plus, Rows, Split, Trash2 } from 'lucide-react';
 import { DataTable, TableColumn } from '../../types/report';
 import { uid } from '../../templates/builtInTemplates';
+import {
+  addMergeRegion,
+  clampMerges,
+  getMergeAt,
+  removeMergeAt,
+} from '../../utils/tableMerges';
 
 interface EditableDataTableProps {
   table: DataTable;
@@ -20,6 +26,11 @@ export const EditableDataTable: React.FC<EditableDataTableProps> = ({
   canDelete = false,
   allowGrouping = true,
 }) => {
+  const [selectedCell, setSelectedCell] = useState<{ row: number; col: number } | null>(null);
+  const totalGridRows = table.rows.length + 1;
+  const totalCols = table.columns.length;
+  const merges = table.merges ?? [];
+
   const updateColumn = (colIdx: number, patch: Partial<TableColumn>) => {
     const columns = table.columns.map((c, i) => (i === colIdx ? { ...c, ...patch } : c));
     onChange({ ...table, columns });
@@ -42,11 +53,14 @@ export const EditableDataTable: React.FC<EditableDataTableProps> = ({
 
   const removeColumn = (colIdx: number) => {
     if (table.columns.length <= 1) return;
+    const nextCols = table.columns.length - 1;
     onChange({
       ...table,
       columns: table.columns.filter((_, i) => i !== colIdx),
       rows: table.rows.map((r) => r.filter((_, i) => i !== colIdx)),
+      merges: clampMerges(merges, totalGridRows, nextCols),
     });
+    setSelectedCell(null);
   };
 
   const addRow = () => {
@@ -58,10 +72,13 @@ export const EditableDataTable: React.FC<EditableDataTableProps> = ({
 
   const removeRow = (rowIdx: number) => {
     if (table.rows.length <= 1) return;
+    const nextGridRows = table.rows.length;
     onChange({
       ...table,
       rows: table.rows.filter((_, i) => i !== rowIdx),
+      merges: clampMerges(merges, nextGridRows, totalCols),
     });
+    setSelectedCell(null);
   };
 
   const updateCell = (rowIdx: number, colIdx: number, value: string) => {
@@ -69,6 +86,66 @@ export const EditableDataTable: React.FC<EditableDataTableProps> = ({
       ri === rowIdx ? r.map((c, ci) => (ci === colIdx ? value : c)) : r
     );
     onChange({ ...table, rows });
+  };
+
+  const selectedStatus = selectedCell
+    ? getMergeAt(merges, selectedCell.row, selectedCell.col)
+    : null;
+  const activeAnchor =
+    selectedCell && selectedStatus
+      ? selectedStatus.type === 'anchor'
+        ? selectedStatus.merge
+        : { row: selectedCell.row, col: selectedCell.col, rowSpan: 1, colSpan: 1 }
+      : null;
+
+  const canMergeRight = Boolean(
+    activeAnchor && activeAnchor.col + activeAnchor.colSpan < totalCols
+  );
+  const canMergeDown = Boolean(
+    activeAnchor &&
+      activeAnchor.row > 0 &&
+      activeAnchor.row + activeAnchor.rowSpan < totalGridRows
+  );
+  const canUnmerge = Boolean(selectedStatus && selectedStatus.type !== 'normal');
+
+  const handleMergeRight = () => {
+    if (!activeAnchor || !canMergeRight) return;
+    const nextMerges = addMergeRegion(
+      merges,
+      {
+        row: activeAnchor.row,
+        col: activeAnchor.col,
+        rowSpan: activeAnchor.rowSpan,
+        colSpan: activeAnchor.colSpan + 1,
+      },
+      totalGridRows,
+      totalCols
+    );
+    onChange({ ...table, merges: nextMerges });
+  };
+
+  const handleMergeDown = () => {
+    if (!activeAnchor || !canMergeDown) return;
+    const nextMerges = addMergeRegion(
+      merges,
+      {
+        row: activeAnchor.row,
+        col: activeAnchor.col,
+        rowSpan: activeAnchor.rowSpan + 1,
+        colSpan: activeAnchor.colSpan,
+      },
+      totalGridRows,
+      totalCols
+    );
+    onChange({ ...table, merges: nextMerges });
+  };
+
+  const handleUnmerge = () => {
+    if (!selectedCell || !canUnmerge) return;
+    onChange({
+      ...table,
+      merges: removeMergeAt(merges, selectedCell.row, selectedCell.col),
+    });
   };
 
   return (
@@ -122,6 +199,51 @@ export const EditableDataTable: React.FC<EditableDataTableProps> = ({
         </div>
       </div>
 
+      {/* Merge Columns / Merge Rows Toolbar */}
+      <div className="px-4 py-2 bg-slate-50/60 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <span className="text-slate-500">
+          {selectedCell
+            ? `Selected: ${selectedCell.row === 0 ? 'Header' : `Row ${selectedCell.row}`}, Col ${selectedCell.col + 1}${
+                activeAnchor && (activeAnchor.colSpan > 1 || activeAnchor.rowSpan > 1)
+                  ? ` (${activeAnchor.colSpan}×${activeAnchor.rowSpan} merged)`
+                  : ''
+              }`
+            : 'Click any header or data cell to merge columns or rows'}
+        </span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={!canMergeRight}
+            onClick={handleMergeRight}
+            className="inline-flex items-center gap-1 px-2 py-1 font-medium rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
+            title="Merge selected cell with the column to its right"
+          >
+            <Columns className="w-3 h-3 text-sky-600" />
+            Merge Columns
+          </button>
+          <button
+            type="button"
+            disabled={!canMergeDown}
+            onClick={handleMergeDown}
+            className="inline-flex items-center gap-1 px-2 py-1 font-medium rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
+            title="Merge selected data cell with the row below it"
+          >
+            <Rows className="w-3 h-3 text-sky-600" />
+            Merge Rows
+          </button>
+          <button
+            type="button"
+            disabled={!canUnmerge}
+            onClick={handleUnmerge}
+            className="inline-flex items-center gap-1 px-2 py-1 font-medium rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-red-50 hover:text-red-700 hover:border-red-200 disabled:opacity-40 disabled:cursor-not-allowed"
+            title="Split selected merged cell back into individual cells"
+          >
+            <Split className="w-3 h-3" />
+            Unmerge
+          </button>
+        </div>
+      </div>
+
       {/* Column Setup & Data Grid */}
       <div className="overflow-x-auto">
         <table className="w-full text-xs border-collapse">
@@ -130,10 +252,19 @@ export const EditableDataTable: React.FC<EditableDataTableProps> = ({
               <th className="w-8 px-2 py-2 text-[10px] text-slate-400 font-medium text-center border-r border-slate-200">
                 #
               </th>
-              {table.columns.map((col, colIdx) => (
+              {table.columns.map((col, colIdx) => {
+                const status = getMergeAt(merges, 0, colIdx);
+                if (status.type === 'covered') return null;
+                const colSpan = status.type === 'anchor' ? status.merge.colSpan : 1;
+                const isSel = selectedCell?.row === 0 && selectedCell?.col === colIdx;
+                return (
                 <th
                   key={col.id}
-                  className="p-2 border-r border-slate-200 align-top min-w-[130px]"
+                  colSpan={colSpan}
+                  onClick={() => setSelectedCell({ row: 0, col: colIdx })}
+                  className={`p-2 border-r border-slate-200 align-top min-w-[130px] cursor-pointer transition-colors ${
+                    isSel ? 'bg-sky-50/80 ring-2 ring-inset ring-sky-400' : ''
+                  }`}
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-1">
@@ -196,7 +327,8 @@ export const EditableDataTable: React.FC<EditableDataTableProps> = ({
                     </div>
                   </div>
                 </th>
-              ))}
+                );
+              })}
               <th className="w-8" />
             </tr>
           </thead>
@@ -206,17 +338,38 @@ export const EditableDataTable: React.FC<EditableDataTableProps> = ({
                 <td className="px-2 py-1.5 text-center text-[11px] text-slate-400 font-mono border-r border-slate-200">
                   {rowIdx + 1}
                 </td>
-                {table.columns.map((col, colIdx) => (
-                  <td key={col.id} className="p-1 border-r border-slate-200">
+                {table.columns.map((col, colIdx) => {
+                  const gridRow = rowIdx + 1;
+                  const status = getMergeAt(merges, gridRow, colIdx);
+                  if (status.type === 'covered') return null;
+                  const colSpan = status.type === 'anchor' ? status.merge.colSpan : 1;
+                  const rowSpan = status.type === 'anchor' ? status.merge.rowSpan : 1;
+                  const isSel = selectedCell?.row === gridRow && selectedCell?.col === colIdx;
+                  return (
+                  <td
+                    key={col.id}
+                    colSpan={colSpan}
+                    rowSpan={rowSpan}
+                    onClick={() => setSelectedCell({ row: gridRow, col: colIdx })}
+                    className={`p-1 border-r border-slate-200 align-middle cursor-pointer ${
+                      isSel
+                        ? 'bg-sky-50/80 ring-2 ring-inset ring-sky-400'
+                        : colSpan > 1 || rowSpan > 1
+                          ? 'bg-slate-50/60'
+                          : ''
+                    }`}
+                  >
                     <input
                       type="text"
                       value={row[colIdx] ?? ''}
+                      onFocus={() => setSelectedCell({ row: gridRow, col: colIdx })}
                       onChange={(e) => updateCell(rowIdx, colIdx, e.target.value)}
                       placeholder="—"
                       className="w-full px-2 py-1 text-xs font-mono text-slate-800 bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-500 rounded"
                     />
                   </td>
-                ))}
+                  );
+                })}
                 <td className="px-1 text-center">
                   {table.rows.length > 1 && (
                     <button
