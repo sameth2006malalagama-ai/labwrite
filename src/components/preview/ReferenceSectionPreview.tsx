@@ -10,12 +10,23 @@ interface ReferenceSectionPreviewProps {
 
 const ReferenceTableBlock: React.FC<{ table: DataTable }> = ({ table }) => {
   const merges = table.merges ?? [];
+  const totalWeight = table.columns.reduce((sum, c) => sum + Math.max(0.5, c.widthWeight || 1), 0);
   return (
   <div className="space-y-1">
     {table.title && (
       <div className="text-[9.5px] font-bold text-slate-900">{table.title}</div>
     )}
-    <table className="w-full border-collapse text-[8.5px]">
+    <table className="w-full table-fixed border-collapse text-[8.5px]">
+      <colgroup>
+        {table.columns.map((col) => (
+          <col
+            key={col.id}
+            style={{
+              width: `${(Math.max(0.5, col.widthWeight || 1) / (totalWeight || 1)) * 100}%`,
+            }}
+          />
+        ))}
+      </colgroup>
       <tbody>
         <tr className="bg-slate-100/80">
           {table.columns.map((col, ci) => {

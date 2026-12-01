@@ -1106,6 +1106,7 @@ const LightGreyPreviewTable: React.FC<{
 }> = ({ table, minRows, css, showAnnotations }) => {
   const rowCount = Math.max(minRows, table.rows.length);
   const merges = table.merges ?? [];
+  const totalWeight = table.columns.reduce((sum, c) => sum + Math.max(0.5, c.widthWeight || 1), 0);
   return (
     <div className="space-y-1">
       {showAnnotations && table.title && (
@@ -1114,9 +1115,19 @@ const LightGreyPreviewTable: React.FC<{
         </div>
       )}
       <table
-        className="w-full text-[8px] border-collapse border bg-white"
+        className="w-full table-fixed text-[8px] border-collapse border bg-white"
         style={{ borderColor: css.border }}
       >
+        <colgroup>
+          {table.columns.map((c) => (
+            <col
+              key={c.id}
+              style={{
+                width: `${(Math.max(0.5, c.widthWeight || 1) / (totalWeight || 1)) * 100}%`,
+              }}
+            />
+          ))}
+        </colgroup>
         <tbody>
           <tr>
             {table.columns.map((c, ci) => {
