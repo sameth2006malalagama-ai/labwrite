@@ -12,6 +12,7 @@ import { NewReportWizard } from './components/wizard/NewReportWizard';
 import { ReportWorkspace } from './components/editor/ReportWorkspace';
 import { FormattingGuideModal } from './components/guide/FormattingGuideModal';
 import { TechnicalLetteringStudio } from './components/lettering/TechnicalLetteringStudio';
+import { FeedbackModal } from './components/feedback/FeedbackModal';
 
 type AppView = 'dashboard' | 'wizard' | 'editor';
 
@@ -25,6 +26,7 @@ export function App() {
   const [wizardTemplateId, setWizardTemplateId] = useState<string | undefined>();
   const [showGuide, setShowGuide] = useState<boolean>(false);
   const [showLetteringStudio, setShowLetteringStudio] = useState<boolean>(false);
+  const [showFeedback, setShowFeedback] = useState<boolean>(false);
   const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved');
   const [toast, setToast] = useState<string | null>(null);
 
@@ -179,6 +181,7 @@ export function App() {
           onImportJson={handleImportJson}
           onOpenGuide={() => setShowGuide(true)}
           onOpenLetteringStudio={() => setShowLetteringStudio(true)}
+          onOpenFeedback={() => setShowFeedback(true)}
           onDeleteCustomTemplate={handleDeleteCustomTemplate}
         />
       )}
@@ -204,12 +207,19 @@ export function App() {
           onSaveAsTemplate={handleSaveCustomTemplate}
           onOpenGuide={() => setShowGuide(true)}
           onOpenLetteringStudio={() => setShowLetteringStudio(true)}
+          onOpenFeedback={() => setShowFeedback(true)}
         />
       )}
 
       {showGuide && <FormattingGuideModal onClose={() => setShowGuide(false)} />}
       {showLetteringStudio && (
         <TechnicalLetteringStudio onClose={() => setShowLetteringStudio(false)} />
+      )}
+      {showFeedback && (
+        <FeedbackModal
+          contextLabel={view === 'editor' ? 'Report Editor' : 'Dashboard'}
+          onClose={() => setShowFeedback(false)}
+        />
       )}
 
       {toast && (

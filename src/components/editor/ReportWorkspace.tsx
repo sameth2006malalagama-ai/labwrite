@@ -13,6 +13,7 @@ import {
   FileCheck2,
   FileJson,
   List,
+  MessageSquare,
   Pencil,
   PenTool,
   Plus,
@@ -57,6 +58,7 @@ interface ReportWorkspaceProps {
   onSaveAsTemplate: (template: ReportTemplate) => void;
   onOpenGuide: () => void;
   onOpenLetteringStudio: () => void;
+  onOpenFeedback: () => void;
 }
 
 const ADDABLE_SECTIONS: { type: SectionType; label: string }[] = [
@@ -83,6 +85,7 @@ export const ReportWorkspace: React.FC<ReportWorkspaceProps> = ({
   onSaveAsTemplate,
   onOpenGuide,
   onOpenLetteringStudio,
+  onOpenFeedback,
 }) => {
   const [activeSectionId, setActiveSectionId] = useState<string>(
     report.sections[0]?.id ?? ''
@@ -416,6 +419,15 @@ export const ReportWorkspace: React.FC<ReportWorkspaceProps> = ({
           >
             <BookOpen className="w-3.5 h-3.5 text-blueprint-400" />
             Guide
+          </button>
+          <button
+            type="button"
+            onClick={onOpenFeedback}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white bg-white/5 hover:bg-white/12 border border-white/12 rounded-xl transition-colors"
+            title="Send feedback or report an issue"
+          >
+            <MessageSquare className="w-3.5 h-3.5 text-blueprint-400" />
+            <span className="hidden lg:inline">Feedback</span>
           </button>
           <button
             type="button"

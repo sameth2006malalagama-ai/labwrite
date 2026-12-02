@@ -10,6 +10,7 @@ import {
   FolderOpen,
   Layers,
   LayoutTemplate,
+  MessageSquare,
   Pencil,
   PenTool,
   Ruler,
@@ -34,6 +35,7 @@ interface DashboardProps {
   onImportJson: (jsonText: string) => void;
   onOpenGuide: () => void;
   onOpenLetteringStudio: () => void;
+  onOpenFeedback: () => void;
   onDeleteCustomTemplate: (templateId: string) => void;
 }
 
@@ -60,6 +62,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onImportJson,
   onOpenGuide,
   onOpenLetteringStudio,
+  onOpenFeedback,
   onDeleteCustomTemplate,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -114,6 +117,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <BookOpen className="w-4 h-4 text-slate-500" />
               <span className="hidden sm:inline">Formatting Guide</span>
               <span className="sm:hidden">Guide</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenFeedback}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 hover:text-navy-900 transition-all"
+              title="Send feedback or report an issue"
+            >
+              <MessageSquare className="w-4 h-4 text-slate-500" />
+              <span className="hidden md:inline">Feedback</span>
             </button>
             <button
               type="button"
