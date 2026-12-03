@@ -200,24 +200,29 @@ export const ReportWorkspace: React.FC<ReportWorkspaceProps> = ({
   };
 
   const renderSectionSidebar = () => (
-    <div className="h-full flex flex-col bg-white border-r border-slate-200/90">
-      <div className="p-4 border-b border-slate-200/80 bg-slate-50/70 space-y-2.5">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Report Blueprint
-          </span>
-          <span className="text-xs font-mono font-bold text-navy-950 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
-            {overall.percent}%
+    <div className="h-full flex flex-col bg-white border-r border-[#c6c6cd]/50">
+      <div className="p-4 border-b border-[#c6c6cd]/40 bg-[#f7f9fb]/70 space-y-2.5">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.05em] text-[#006398]">
+              01 / Structure
+            </div>
+            <div className="font-display text-sm font-semibold text-[#191c1e]">
+              Report Sections
+            </div>
+          </div>
+          <span className="font-mono text-[11px] font-semibold text-[#004b73] bg-[#cce5ff]/70 border border-[#93ccff]/60 px-2 py-0.5 rounded-md">
+            {overall.completedSections}/{overall.totalSections}
           </span>
         </div>
-        <div className="w-full h-1.5 bg-slate-200/80 rounded-full overflow-hidden">
+        <div className="w-full h-1.5 bg-[#e6e8ea] rounded-full overflow-hidden">
           <div
-            className="h-full bg-sky-600 rounded-full transition-all duration-300"
+            className="h-full bg-[#006398] rounded-full transition-all duration-300"
             style={{ width: `${overall.percent}%` }}
           />
         </div>
-        <div className="text-[11px] text-slate-500">
-          {overall.completedSections} of {overall.totalSections} sections configured
+        <div className="font-mono text-[10px] text-[#76777d]">
+          {overall.percent}% calibrated · {report.sections.length} sheets
         </div>
       </div>
 
@@ -366,73 +371,41 @@ export const ReportWorkspace: React.FC<ReportWorkspaceProps> = ({
   );
 
   return (
-    <div className="h-screen flex flex-col bg-paper-grid overflow-hidden">
-      {/* Studio Top Bar */}
-      <header className="h-15 bg-navy-950 text-white border-b border-navy-800 px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0 z-20">
-        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 py-2">
+    <div className="flex-1 min-h-0 flex flex-col bg-paper-grid overflow-hidden">
+      {/* Calibrated Drafting Blueprint Builder Sub-Bar */}
+      <div className="bg-white/90 backdrop-blur-md border-b border-[#c6c6cd]/50 px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 z-20">
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={onBackToDashboard}
-            className="p-2 text-slate-300 hover:text-white hover:bg-white/10 rounded-xl transition-colors"
-            title="Back to Dashboard"
+            className="p-1.5 text-[#45464d] hover:text-[#191c1e] hover:bg-[#f2f4f6] rounded-lg transition-colors"
+            title="Back to Studio Dashboard"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          <div className="hidden sm:block">
-            <BrandLogo compact tone="dark" />
-          </div>
-          <div className="hidden sm:block h-5 w-px bg-white/15" />
-          <div className="min-w-0">
-            <div className="font-display text-xs sm:text-sm font-bold text-white truncate">
+          <span className="hidden sm:inline-flex px-2 py-0.5 rounded bg-[#f2f4f6] border border-[#c6c6cd]/60 font-mono text-[10px] font-medium text-[#006398] uppercase">
+            ISO 5457 · A4
+          </span>
+          <div className="min-w-0 flex items-center gap-2">
+            <span className="font-mono text-[11px] font-medium text-[#191c1e] uppercase truncate max-w-[180px] sm:max-w-[320px]">
               {report.experimentTitle || 'Untitled Report'}
-            </div>
-            <div className="text-[10.5px] text-slate-300 flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 text-emerald-300">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                {saveState === 'saving' ? 'Saving...' : 'Draft auto-saved'}
-              </span>
-              {report.studentInfo.registrationNumber && (
-                <>
-                  <span className="hidden sm:inline text-white/30">•</span>
-                  <span className="hidden sm:inline font-mono text-slate-200">
-                    {report.studentInfo.registrationNumber}
-                  </span>
-                </>
-              )}
-            </div>
+            </span>
+            <span className="hidden md:inline-flex items-center gap-1.5 font-mono text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              {saveState === 'saving' ? 'Saving...' : 'Auto-saved'}
+            </span>
           </div>
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={onOpenLetteringStudio}
-            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blueprint-400 bg-white/8 hover:bg-white/15 border border-white/15 rounded-xl transition-colors"
-          >
-            <PenTool className="w-3.5 h-3.5" />
-            Lettering
-          </button>
-          <button
-            type="button"
-            onClick={onOpenGuide}
-            className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white bg-white/5 hover:bg-white/12 border border-white/12 rounded-xl transition-colors"
-          >
-            <BookOpen className="w-3.5 h-3.5 text-blueprint-400" />
-            Guide
-          </button>
-          <button
-            type="button"
-            onClick={onOpenFeedback}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white bg-white/5 hover:bg-white/12 border border-white/12 rounded-xl transition-colors"
-            title="Send feedback or report an issue"
-          >
-            <MessageSquare className="w-3.5 h-3.5 text-blueprint-400" />
-            <span className="hidden lg:inline">Feedback</span>
-          </button>
+          <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#f7f9fb] border border-[#c6c6cd]/60 font-mono text-[10px] text-[#45464d] uppercase">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#006398]" />
+            Calibrated · 210×297 MM
+          </span>
           <button
             type="button"
             onClick={handleExportJson}
-            className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-white bg-white/5 hover:bg-white/12 border border-white/12 rounded-xl transition-colors"
+            className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#45464d] hover:text-[#191c1e] bg-white hover:bg-[#f2f4f6] border border-[#c6c6cd]/60 rounded-lg transition-colors"
             title="Export JSON backup"
           >
             <FileJson className="w-3.5 h-3.5" />
@@ -441,10 +414,10 @@ export const ReportWorkspace: React.FC<ReportWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => setShowPreviewDesktop(!showPreviewDesktop)}
-            className={`hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-xl border transition-colors ${
+            className={`hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
               showPreviewDesktop
-                ? 'bg-blueprint-500/20 text-blueprint-400 border-blueprint-400/40'
-                : 'bg-white/5 text-slate-300 border-white/12 hover:bg-white/12'
+                ? 'bg-[#cce5ff]/60 text-[#004b73] border-[#93ccff]'
+                : 'bg-white text-[#45464d] border-[#c6c6cd]/60 hover:bg-[#f2f4f6]'
             }`}
           >
             <Eye className="w-3.5 h-3.5" />
@@ -453,14 +426,14 @@ export const ReportWorkspace: React.FC<ReportWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => setShowExportModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs font-semibold text-navy-950 bg-white hover:bg-sky-50 rounded-xl shadow-sm transition-all active:translate-y-px"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-[#000000] hover:bg-[#131b2e] rounded-lg shadow-xs transition-all active:translate-y-px"
           >
-            <FileCheck2 className="w-3.5 h-3.5 text-navy-900" />
-            <span className="hidden sm:inline">Check & Export PDF</span>
+            <FileCheck2 className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Export A4 PDF</span>
             <span className="sm:hidden">Export</span>
           </button>
         </div>
-      </header>
+      </div>
 
       {/* Mobile View Switcher */}
       <div className="lg:hidden bg-white border-b border-slate-200 grid grid-cols-3 text-xs font-semibold shrink-0">

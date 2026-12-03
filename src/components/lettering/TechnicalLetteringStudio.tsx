@@ -1,68 +1,58 @@
 import React, { useState } from 'react';
-import {
-  AlertCircle,
-  Download,
-  Grid,
-  Loader2,
-  PenTool,
-  Ruler,
-  X,
-} from 'lucide-react';
+import { Eye, EyeOff, Loader2, Printer } from 'lucide-react';
 import {
   getGlyphStrokes,
   getGlyphWidthRatio,
   getScaledGlyphSvgPath,
 } from '../../engine/lettering/glyphs';
 import {
-  computeLetteringLayout,
   FRONT_PAGE_DETAIL_STYLE,
   FRONT_PAGE_NAME_STYLE,
   FRONT_PAGE_TITLE_STYLE,
   LetteringStyleSpec,
 } from '../../engine/lettering/layout';
-import { SvgLettering } from '../../engine/lettering/svgRenderer';
 import { generateLetteringPracticePdf } from '../../engine/pdf/pdfGenerator';
 import { GuideVisibilityMode } from '../../types/report';
 import { GREY_GUIDE_PALETTES } from '../../engine/pdf/greyPalette';
 
 interface TechnicalLetteringStudioProps {
-  onClose: () => void;
+  onClose?: () => void;
 }
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const NUMBERS = '0123456789'.split('');
-const PUNCTUATION = ['-', '/', '.', ':', '(', ')', '&', '+', '%'];
+const SYMBOLS = ['-', '/', '.', ':', '(', ')', '&', '+', '%'];
 
 type ScaleKey = 'title' | 'subtopic' | 'detail';
+type CharTab = 'A-Z' | '0-9' | 'symbols';
 
 const SCALE_PRESETS: Record<
   ScaleKey,
-  { label: string; usage: string; style: LetteringStyleSpec }
+  { shortLabel: string; usage: string; style: LetteringStyleSpec }
 > = {
   title: {
-    label: 'Title Scale (10 × 8 mm)',
+    shortLabel: '10×8 mm',
     usage: 'Front Page Experiment Title (word gap: 8 mm)',
     style: FRONT_PAGE_TITLE_STYLE,
   },
   subtopic: {
-    label: 'Student Name / Subtopic (5 × 4 mm)',
+    shortLabel: '5×4 mm',
     usage: 'Student Name & Inside Section Headings (word gap: 4 mm)',
     style: FRONT_PAGE_NAME_STYLE,
   },
   detail: {
-    label: 'Student Details (4 × 3 mm)',
+    shortLabel: '4×3 mm',
     usage: 'Reg. No, Group, Semester & Lab Date (word gap: 3 mm)',
     style: FRONT_PAGE_DETAIL_STYLE,
   },
 };
 
-export const TechnicalLetteringStudio: React.FC<TechnicalLetteringStudioProps> = ({
-  onClose,
-}) => {
-  const [studioTab, setStudioTab] = useState<'inspector' | 'validation'>('inspector');
-  const [selectedChar, setSelectedChar] = useState<string>('A');
-  const [scaleKey, setScaleKey] = useState<ScaleKey>('title');
+export const TechnicalLetteringStudio: React.FC<TechnicalLetteringStudioProps> = () => {
+  const [charTab, setCharTab] = useState<CharTab>('A-Z');
+  const [selectedChar, setSelectedChar] = useState<string>('R');
+  const [scaleKey, setScaleKey] = useState<ScaleKey>('subtopic');
   const [visibilityMode, setVisibilityMode] = useState<GuideVisibilityMode>('normal');
+  const [showStrokeGuides, setShowStrokeGuides] = useState<boolean>(true);
   const [includeOutlines, setIncludeOutlines] = useState<boolean>(true);
   const [downloading, setDownloading] = useState<boolean>(false);
 
@@ -70,22 +60,18 @@ export const TechnicalLetteringStudio: React.FC<TechnicalLetteringStudioProps> =
   const style = preset.style;
   const strokes = getGlyphStrokes(selectedChar) ?? [];
   const widthRatio = getGlyphWidthRatio(selectedChar);
-  const actualCharW = +(style.letterWidthMm * widthRatio).toFixed(2);
-  const inspectorPathD = getScaledGlyphSvgPath(selectedChar, 100, 100, 0, 0, 2);
+  const actualCharW = +(style.letterWidthMm * widthRatio).toFixed(1);
+  const strokeWeightMm = +(style.letterHeightMm / 10).toFixed(2);
 
-  const sampleLayout = computeLetteringLayout({
-    text:
-      scaleKey === 'detail'
-        ? 'E/22/012 GROUP A1.1'
-        : scaleKey === 'subtopic'
-          ? 'PERERA K.A.S.'
-          : 'PLANE TRUSS',
-    xMm: 4,
-    yTopMm: 6,
-    maxWidthMm: 160,
-    align: 'left',
-    style,
-  });
+  // Canvas coordinates: glyph sits inside 100×120 box centered in 480×240 viewBox
+  const glyphW = Math.max(24, 96 * widthRatio);
+  const glyphH = 120;
+  const glyphX = (480 - glyphW) / 2;
+  const glyphY = 58;
+  const mainGlyphPath = getScaledGlyphSvgPath(selectedChar, glyphW, glyphH, glyphX, glyphY, 2);
+  const stripGlyphPath = getScaledGlyphSvgPath(selectedChar, 24 * widthRatio, 30, (44 - 24 * widthRatio) / 2, 10, 2);
+
+  const activeChars = charTab === 'A-Z' ? LETTERS : charTab === '0-9' ? NUMBERS : SYMBOLS;
 
   const handleDownloadPracticeSheet = async () => {
     setDownloading(true);
@@ -99,447 +85,458 @@ export const TechnicalLetteringStudio: React.FC<TechnicalLetteringStudioProps> =
       a.download = `LabWrite_Lettering_Practice_${GREY_GUIDE_PALETTES[visibilityMode].blackPercent}pct_${outlineTag}_A4.pdf`;
       document.body.appendChild(a);
       a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
     } finally {
       setDownloading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
-      <div className="bg-white border border-slate-200 rounded-xl shadow-2xl max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden">
-        {/* Header */}
-        <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-navy-900 text-white flex items-center justify-center">
-              <PenTool className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="text-sm sm:text-base font-bold text-navy-900">
-                Custom SVG Technical Lettering Engine & Practice Mode
-              </h2>
-              <p className="text-[11px] text-slate-500">
-                Serif-free monoline geometric SVG paths • 10×8 mm, 5×4 mm & 4×3 mm physical standards
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex items-center gap-1.5 text-xs text-slate-700 bg-white border border-slate-300 px-2.5 py-1.5 rounded-lg cursor-pointer">
-              <input
-                type="checkbox"
-                checked={includeOutlines}
-                onChange={(e) => setIncludeOutlines(e.target.checked)}
-                className="rounded border-slate-300 text-navy-900"
-              />
-              <span>Character outlines</span>
-            </label>
-            <select
-              value={visibilityMode}
-              onChange={(e) => setVisibilityMode(e.target.value as GuideVisibilityMode)}
-              className="px-2.5 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-700"
-              aria-label="Practice sheet grey visibility"
-            >
-              <option value="faint">Faint (~10% Black)</option>
-              <option value="normal">Normal (~20% Black)</option>
-              <option value="dark">Dark (~30% Black)</option>
-              <option value="solid">Solid (100% Black)</option>
-            </select>
-            <button
-              type="button"
-              onClick={handleDownloadPracticeSheet}
-              disabled={downloading}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-navy-900 hover:bg-navy-800 rounded-lg shadow-xs disabled:opacity-50"
-            >
-              {downloading ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Download className="w-3.5 h-3.5" />
-              )}
-              Practice Sheet (PDF)
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-navy-900 hover:bg-slate-200/70 rounded-lg"
-              aria-label="Close lettering studio"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Sub-Tabs */}
-        <div className="px-5 pt-2.5 border-b border-slate-200 flex items-center gap-5 bg-white text-xs font-semibold">
-          <button
-            type="button"
-            onClick={() => setStudioTab('inspector')}
-            className={`pb-2.5 border-b-2 transition-colors ${
-              studioTab === 'inspector'
-                ? 'border-navy-900 text-navy-900'
-                : 'border-transparent text-slate-500 hover:text-navy-900'
-            }`}
-          >
-            1. Character Construction Inspector
-          </button>
-          <button
-            type="button"
-            onClick={() => setStudioTab('validation')}
-            className={`pb-2.5 border-b-2 inline-flex items-center gap-1.5 transition-colors ${
-              studioTab === 'validation'
-                ? 'border-navy-900 text-navy-900'
-                : 'border-transparent text-slate-500 hover:text-navy-900'
-            }`}
-          >
-            <Grid className="w-3.5 h-3.5" />
-            2. Full Alphabet & Numeral Validation Sheet (A–Z, 0–9)
-          </button>
-        </div>
-
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
-          {/* Scale Selector */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-2">
-              {(Object.keys(SCALE_PRESETS) as ScaleKey[]).map((key) => (
+    <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-10 py-6 space-y-6 flex-1">
+      {/* Top Calibration Control Bar */}
+      <div className="bg-white rounded-xl border border-[#c6c6cd]/50 shadow-sm px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+          {/* Grid Preset */}
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-[10px] font-medium uppercase tracking-[0.05em] text-[#45464d]">
+              Grid Preset
+            </span>
+            <div className="inline-flex bg-[#f2f4f6] rounded-lg p-0.5 border border-[#c6c6cd]/40">
+              {(['title', 'subtopic', 'detail'] as ScaleKey[]).map((k) => (
                 <button
-                  key={key}
+                  key={k}
                   type="button"
-                  onClick={() => setScaleKey(key)}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
-                    scaleKey === key
-                      ? 'bg-navy-900 text-white border-navy-900'
-                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                  onClick={() => setScaleKey(k)}
+                  className={`px-2.5 py-1 rounded-md font-mono text-[11px] font-medium transition-colors ${
+                    scaleKey === k
+                      ? 'bg-[#cce5ff] text-[#004b73]'
+                      : 'text-[#45464d] hover:text-[#191c1e]'
                   }`}
                 >
-                  {SCALE_PRESETS[key].label}
+                  {SCALE_PRESETS[k].shortLabel}
                 </button>
               ))}
             </div>
-            <span className="text-xs text-slate-500">
-              <strong className="text-slate-700">{preset.usage}</strong>
-            </span>
           </div>
 
-          {studioTab === 'inspector' ? (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              {/* Left: Enlarged Character SVG Path Construction Diagram */}
-              <div className="lg:col-span-5 bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                    SVG Path Construction: "{selectedChar}"
-                  </span>
-                  <span className="text-[11px] font-mono text-slate-700 bg-white border border-slate-200 px-2 py-0.5 rounded">
-                    {strokes.length} monoline stroke{strokes.length === 1 ? '' : 's'}
-                  </span>
+          {/* Ink Density */}
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-[10px] font-medium uppercase tracking-[0.05em] text-[#45464d]">
+              Print Grey
+            </span>
+            <div className="inline-flex bg-[#f2f4f6] rounded-lg p-0.5 border border-[#c6c6cd]/40">
+              {(['faint', 'normal', 'dark'] as GuideVisibilityMode[]).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setVisibilityMode(m)}
+                  className={`px-2.5 py-1 rounded-md font-mono text-[11px] font-medium transition-colors ${
+                    visibilityMode === m
+                      ? 'bg-[#cce5ff] text-[#004b73]'
+                      : 'text-[#45464d] hover:text-[#191c1e]'
+                  }`}
+                >
+                  {GREY_GUIDE_PALETTES[m].blackPercent}%
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Stroke Guides Toggle */}
+          <button
+            type="button"
+            onClick={() => setShowStrokeGuides((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-mono text-[11px] font-medium border transition-colors ${
+              showStrokeGuides
+                ? 'bg-[#cce5ff]/70 text-[#004b73] border-[#93ccff]'
+                : 'bg-[#f2f4f6] text-[#45464d] border-[#c6c6cd]/50'
+            }`}
+          >
+            {showStrokeGuides ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+            Stroke Guides: {showStrokeGuides ? 'ON' : 'OFF'}
+          </button>
+
+          {/* Outlines in PDF Toggle */}
+          <label className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#45464d] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={includeOutlines}
+              onChange={(e) => setIncludeOutlines(e.target.checked)}
+              className="rounded border-slate-300 text-[#006398]"
+            />
+            PDF Outlines
+          </label>
+        </div>
+
+        {/* Right: Standard Badge + Print Practice Sheet */}
+        <div className="flex items-center gap-2.5">
+          <span className="hidden md:inline-flex px-2.5 py-1 rounded bg-[#f2f4f6] border border-[#c6c6cd]/50 font-mono text-[10px] text-[#45464d]">
+            ISO 3098-1
+          </span>
+          <button
+            type="button"
+            disabled={downloading}
+            onClick={handleDownloadPracticeSheet}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#000000] text-white text-xs sm:text-sm font-medium hover:bg-[#131b2e] transition-colors disabled:opacity-60"
+          >
+            {downloading ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Printer className="w-4 h-4" />
+            )}
+            <span>Print Practice Sheet</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Main 12-Col Grid: Left Selector (4) + Right Canvas & Tracing Strip (8) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left Column: 01 / Character Index + Stroke Proportion */}
+        <div className="lg:col-span-4 space-y-5">
+          <div className="bg-white rounded-xl border border-[#c6c6cd]/50 shadow-sm p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="font-mono text-[10px] font-medium uppercase tracking-[0.05em] text-[#006398]">
+                  01 / Character Index
                 </div>
+                <h2 className="font-display text-lg font-semibold text-[#191c1e]">
+                  Lettering Selector
+                </h2>
+              </div>
+              <div className="w-9 h-9 rounded-lg bg-[#000000] text-white font-mono text-sm font-semibold flex items-center justify-center">
+                {selectedChar}
+              </div>
+            </div>
 
-                <div className="bg-white border border-slate-200 rounded-lg p-3 flex justify-center">
-                  <svg viewBox="-35 -25 180 175" className="w-full max-w-[260px] h-auto">
-                    {[0, 20, 40, 60, 80, 100].map((v) => (
-                      <React.Fragment key={v}>
-                        <line
-                          x1={v}
-                          y1={0}
-                          x2={v}
-                          y2={100}
-                          stroke="#e2e8f0"
-                          strokeWidth={0.8}
-                        />
-                        <line
-                          x1={0}
-                          y1={v}
-                          x2={100}
-                          y2={v}
-                          stroke="#e2e8f0"
-                          strokeWidth={0.8}
-                        />
-                      </React.Fragment>
-                    ))}
+            {/* Character Category Tabs */}
+            <div className="grid grid-cols-3 bg-[#f2f4f6] rounded-lg p-0.5 border border-[#c6c6cd]/40">
+              {(
+                [
+                  { id: 'A-Z', label: 'A–Z' },
+                  { id: '0-9', label: '0–9' },
+                  { id: 'symbols', label: '± / &' },
+                ] as { id: CharTab; label: string }[]
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setCharTab(tab.id);
+                    const first =
+                      tab.id === 'A-Z' ? 'A' : tab.id === '0-9' ? '0' : SYMBOLS[0];
+                    setSelectedChar(first);
+                  }}
+                  className={`py-1.5 rounded-md font-mono text-[11px] font-medium transition-colors ${
+                    charTab === tab.id
+                      ? 'bg-white text-[#191c1e] shadow-xs'
+                      : 'text-[#45464d] hover:text-[#191c1e]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
 
-                    <line
-                      x1={-12}
-                      y1={0}
-                      x2={116}
-                      y2={0}
-                      stroke="#94a3b8"
-                      strokeWidth={1.1}
-                      strokeDasharray="4,3"
-                    />
-                    <line
-                      x1={-12}
-                      y1={100}
-                      x2={116}
-                      y2={100}
-                      stroke="#475569"
-                      strokeWidth={1.3}
-                    />
-                    <line
-                      x1={0}
-                      y1={112}
-                      x2={100}
-                      y2={112}
-                      stroke="#94a3b8"
-                      strokeWidth={1.1}
-                      strokeDasharray="3,2"
-                    />
+            {/* Character Grid */}
+            <div className="grid grid-cols-6 gap-1.5">
+              {activeChars.map((ch) => {
+                const active = selectedChar === ch;
+                return (
+                  <button
+                    key={ch}
+                    type="button"
+                    onClick={() => setSelectedChar(ch)}
+                    className={`h-10 rounded-lg font-mono text-sm font-medium transition-all ${
+                      active
+                        ? 'bg-[#000000] text-white shadow-sm'
+                        : 'bg-[#f2f4f6] text-[#191c1e] hover:bg-[#e6e8ea]'
+                    }`}
+                  >
+                    {ch}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-                    {/* Height indicator */}
-                    <line x1={-18} y1={0} x2={-18} y2={100} stroke="#0f2942" strokeWidth={1.1} />
-                    <line x1={-22} y1={0} x2={-14} y2={0} stroke="#0f2942" strokeWidth={1.1} />
-                    <line x1={-22} y1={100} x2={-14} y2={100} stroke="#0f2942" strokeWidth={1.1} />
-                    <text
-                      x={-24}
-                      y={54}
-                      textAnchor="middle"
-                      fontSize={9}
-                      fontWeight={700}
-                      fill="#0f2942"
-                      transform="rotate(-90 -24 54)"
-                      fontFamily="JetBrains Mono, monospace"
-                    >
-                      H = {style.letterHeightMm} mm
-                    </text>
-
-                    {/* Width indicator */}
-                    <line x1={0} y1={-12} x2={100} y2={-12} stroke="#0f2942" strokeWidth={1.1} />
-                    <line x1={0} y1={-16} x2={0} y2={-8} stroke="#0f2942" strokeWidth={1.1} />
-                    <line x1={100} y1={-16} x2={100} y2={-8} stroke="#0f2942" strokeWidth={1.1} />
-                    <text
-                      x={50}
-                      y={-16}
-                      textAnchor="middle"
-                      fontSize={9}
-                      fontWeight={700}
-                      fill="#0f2942"
-                      fontFamily="JetBrains Mono, monospace"
-                    >
-                      W = {actualCharW} mm
-                    </text>
-
-                    <text
-                      x={50}
-                      y={128}
-                      textAnchor="middle"
-                      fontSize={8}
-                      fill="#475569"
-                      fontFamily="JetBrains Mono, monospace"
-                    >
-                      Underline: {style.underlineOffsetMm} mm below baseline
-                    </text>
-
-                    {/* Pure SVG <path> glyph */}
-                    {inspectorPathD && (
-                      <path
-                        d={inspectorPathD}
-                        fill="none"
-                        stroke="#0f2942"
-                        strokeWidth={3.1}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    )}
-                  </svg>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="bg-white border border-slate-200 rounded-lg p-2.5">
-                    <div className="text-[10px] uppercase text-slate-400 font-semibold">
-                      Letter Height
-                    </div>
-                    <div className="font-mono font-bold text-navy-900">
-                      {style.letterHeightMm} mm
-                    </div>
-                  </div>
-                  <div className="bg-white border border-slate-200 rounded-lg p-2.5">
-                    <div className="text-[10px] uppercase text-slate-400 font-semibold">
-                      Letter Width
-                    </div>
-                    <div className="font-mono font-bold text-navy-900">{actualCharW} mm</div>
-                  </div>
-                  <div className="bg-white border border-slate-200 rounded-lg p-2.5">
-                    <div className="text-[10px] uppercase text-slate-400 font-semibold">
-                      Letter Spacing
-                    </div>
-                    <div className="font-mono font-bold text-navy-900">
-                      {style.letterSpacingMm} mm
-                    </div>
-                  </div>
-                  <div className="bg-white border border-slate-200 rounded-lg p-2.5">
-                    <div className="text-[10px] uppercase text-slate-400 font-semibold">
-                      Word Spacing
-                    </div>
-                    <div className="font-mono font-bold text-navy-900">
-                      {style.wordSpacingMm} mm
-                    </div>
-                  </div>
+          {/* Stroke Proportion Card */}
+          <div className="bg-white rounded-xl border border-[#c6c6cd]/50 shadow-sm p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[10px] font-medium uppercase tracking-[0.05em] text-[#45464d]">
+                Stroke Proportion
+              </span>
+              <span className="font-mono text-[11px] font-medium text-[#006398]">
+                h : d = 10 : 1
+              </span>
+            </div>
+            <p className="text-xs text-[#45464d] leading-relaxed">
+              {preset.usage}. Maintain uniform technical pen pressure; anchor vertical stems cleanly
+              on the baseline before curved bowls.
+            </p>
+            <div className="grid grid-cols-3 gap-2 pt-1">
+              <div className="rounded-lg bg-[#f7f9fb] border border-[#c6c6cd]/50 p-2.5">
+                <div className="font-mono text-[9px] text-[#76777d] uppercase">Cap H</div>
+                <div className="font-mono text-sm font-semibold text-[#191c1e]">
+                  {style.letterHeightMm.toFixed(1)}mm
                 </div>
               </div>
-
-              {/* Right: Character Pickers & Live Measured Spacing Preview */}
-              <div className="lg:col-span-7 space-y-4">
-                <div className="space-y-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                    Uppercase Alphabet (A – Z)
-                  </h3>
-                  <div className="grid grid-cols-7 sm:grid-cols-9 gap-1.5">
-                    {LETTERS.map((ch) => (
-                      <button
-                        key={ch}
-                        type="button"
-                        onClick={() => setSelectedChar(ch)}
-                        className={`h-9 rounded-lg font-mono text-xs font-bold border transition-all ${
-                          selectedChar === ch
-                            ? 'bg-navy-900 text-white border-navy-900 shadow-xs'
-                            : 'bg-white text-slate-800 border-slate-200 hover:border-slate-400'
-                        }`}
-                      >
-                        {ch}
-                      </button>
-                    ))}
-                  </div>
+              <div className="rounded-lg bg-[#f7f9fb] border border-[#c6c6cd]/50 p-2.5">
+                <div className="font-mono text-[9px] text-[#76777d] uppercase">Char W</div>
+                <div className="font-mono text-sm font-semibold text-[#191c1e]">
+                  {actualCharW.toFixed(1)}mm
                 </div>
-
-                <div className="space-y-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                    Numerals (0 – 9) & Student-Detail Symbols
-                  </h3>
-                  <div className="grid grid-cols-7 sm:grid-cols-10 gap-1.5">
-                    {[...NUMBERS, ...PUNCTUATION].map((ch) => (
-                      <button
-                        key={ch}
-                        type="button"
-                        onClick={() => setSelectedChar(ch)}
-                        className={`h-9 rounded-lg font-mono text-xs font-bold border transition-all ${
-                          selectedChar === ch
-                            ? 'bg-navy-900 text-white border-navy-900 shadow-xs'
-                            : 'bg-white text-slate-800 border-slate-200 hover:border-slate-400'
-                        }`}
-                      >
-                        {ch}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
-                  <div className="flex items-center justify-between gap-2 text-xs font-bold text-navy-900">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Ruler className="w-4 h-4 text-blue-600" />
-                      Measured Physical Rendering ({style.letterHeightMm}×{style.letterWidthMm} mm,
-                      word gap {style.wordSpacingMm} mm)
-                    </span>
-                    <span className="text-[11px] font-mono text-slate-500">
-                      Total width: {sampleLayout.maxWidthMm.toFixed(1)} mm
-                    </span>
-                  </div>
-                  <div className="bg-white border border-slate-200 rounded-lg p-3 overflow-x-auto">
-                    <svg viewBox="0 0 125 22" className="w-full min-w-[340px] h-auto">
-                      <line
-                        x1={2}
-                        y1={6}
-                        x2={122}
-                        y2={6}
-                        stroke="#cbd5e1"
-                        strokeWidth={0.22}
-                        strokeDasharray="1.5,1"
-                      />
-                      <line
-                        x1={2}
-                        y1={6 + style.letterHeightMm}
-                        x2={122}
-                        y2={6 + style.letterHeightMm}
-                        stroke="#94a3b8"
-                        strokeWidth={0.28}
-                      />
-                      <SvgLettering
-                        layout={sampleLayout}
-                        color="#0f2942"
-                        showGlyphBoxes
-                        glyphBoxColor="#e2e8f0"
-                      />
-                    </svg>
-                  </div>
+              </div>
+              <div className="rounded-lg bg-[#f7f9fb] border border-[#c6c6cd]/50 p-2.5">
+                <div className="font-mono text-[9px] text-[#76777d] uppercase">Stroke</div>
+                <div className="font-mono text-sm font-semibold text-[#191c1e]">
+                  {strokeWeightMm.toFixed(1)}mm
                 </div>
               </div>
             </div>
-          ) : (
-            /* Full A–Z, 0–9 & Punctuation SVG Path Validation Sheet */
-            <div className="space-y-4">
-              <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-start gap-2 text-xs text-emerald-950">
-                <AlertCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <div>
-                  <strong>Verified Against Page 9 &amp; Page 11 Reference:</strong> Reconstructed
-                  with exact grid fractions from <em>Guidance for Laboratory Report Writing</em> (A
-                  &amp; K at 2/3, E &amp; F mid-bars 2/3 width at 1/2 height, G bar 1/2 width, J
-                  stem 2/3, M &amp; W vertical outer stems, pure vertical I &amp; 1, 4 at 2/3, 5
-                  drop 1/3, 7 base at 1/2, open-ended C &amp; S without inward hooks) scaled to{' '}
-                  <strong>
-                    {style.letterHeightMm} mm × {style.letterWidthMm} mm
-                  </strong>
-                  .
-                </div>
-              </div>
+          </div>
+        </div>
 
-              <div className="grid grid-cols-4 sm:grid-cols-7 md:grid-cols-9 gap-2.5">
-                {[...LETTERS, ...NUMBERS, ...PUNCTUATION].map((ch) => {
-                  const ratio = getGlyphWidthRatio(ch);
-                  const wMm = +(style.letterWidthMm * ratio).toFixed(2);
-                  const hMm = style.letterHeightMm;
-                  const pathD = getScaledGlyphSvgPath(ch, wMm, hMm, 2, 2, 2);
-                  return (
-                    <button
-                      key={`val-${ch}`}
-                      type="button"
-                      onClick={() => {
-                        setSelectedChar(ch);
-                        setStudioTab('inspector');
-                      }}
-                      className="bg-white border border-slate-200 hover:border-navy-900 rounded-lg p-2 flex flex-col items-center gap-1.5 transition-colors"
-                      title={`Inspect "${ch}" (${hMm}x${wMm} mm)`}
+        {/* Right Column: 02 / Calibrated Blueprint Canvas + 03 / A4 Tracing Strip */}
+        <div className="lg:col-span-8 space-y-5">
+          {/* 02 / Calibrated Blueprint Canvas */}
+          <div className="bg-white rounded-xl border border-[#c6c6cd]/50 shadow-sm p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="font-mono text-[11px] font-medium uppercase tracking-[0.04em] text-[#006398]">
+                  02 / Calibrated Blueprint Canvas
+                </span>
+                <span className="px-2 py-0.5 rounded bg-[#f2f4f6] border border-[#c6c6cd]/50 font-mono text-[10px] text-[#45464d]">
+                  GRID: {preset.shortLabel}
+                </span>
+                <span className="px-2 py-0.5 rounded bg-[#f2f4f6] border border-[#c6c6cd]/50 font-mono text-[10px] text-[#45464d]">
+                  ANGLE: 90°
+                </span>
+              </div>
+              <div className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase text-[#45464d]">
+                <span className="w-2 h-2 rounded-full bg-[#006398]" />
+                Stroke Sequence Active
+              </div>
+            </div>
+
+            {/* Interactive Calibrated SVG Drafting Canvas */}
+            <div
+              className="relative rounded-lg border border-[#c6c6cd]/50 overflow-hidden bg-[#f7f9fb]"
+              style={{
+                backgroundImage:
+                  'linear-gradient(to right, rgba(2,132,199,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(2,132,199,0.08) 1px, transparent 1px)',
+                backgroundSize: '20px 20px',
+              }}
+            >
+              <svg viewBox="0 0 480 230" className="w-full h-auto block">
+                {/* Cap Height Line */}
+                <line
+                  x1={16}
+                  y1={glyphY}
+                  x2={464}
+                  y2={glyphY}
+                  stroke="#0284c7"
+                  strokeOpacity={0.45}
+                  strokeWidth={1}
+                />
+                <text
+                  x={22}
+                  y={glyphY - 6}
+                  fontSize={9.5}
+                  fill="#006398"
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  CAP HEIGHT · {style.letterHeightMm.toFixed(1)}mm
+                </text>
+
+                {/* Mid-Height Line */}
+                <line
+                  x1={16}
+                  y1={glyphY + glyphH * 0.5}
+                  x2={464}
+                  y2={glyphY + glyphH * 0.5}
+                  stroke="#0284c7"
+                  strokeOpacity={0.25}
+                  strokeDasharray="4 3"
+                  strokeWidth={1}
+                />
+                <text
+                  x={22}
+                  y={glyphY + glyphH * 0.5 - 5}
+                  fontSize={9}
+                  fill="#45464d"
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  MID-LINE · {(style.letterHeightMm * 0.5).toFixed(1)}mm
+                </text>
+
+                {/* Baseline */}
+                <line
+                  x1={16}
+                  y1={glyphY + glyphH}
+                  x2={464}
+                  y2={glyphY + glyphH}
+                  stroke="#131b2e"
+                  strokeOpacity={0.65}
+                  strokeWidth={1.25}
+                />
+                <text
+                  x={22}
+                  y={glyphY + glyphH + 14}
+                  fontSize={9.5}
+                  fill="#191c1e"
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  BASELINE · 0.0mm
+                </text>
+
+                {/* Underline 1 mm guide */}
+                <line
+                  x1={glyphX - 8}
+                  y1={glyphY + glyphH + 12}
+                  x2={glyphX + glyphW + 8}
+                  y2={glyphY + glyphH + 12}
+                  stroke="#0284c7"
+                  strokeOpacity={0.4}
+                  strokeDasharray="3 2"
+                  strokeWidth={1}
+                />
+
+                {/* Bounding cell box */}
+                <rect
+                  x={glyphX}
+                  y={glyphY}
+                  width={glyphW}
+                  height={glyphH}
+                  fill="none"
+                  stroke="#0284c7"
+                  strokeOpacity={0.25}
+                  strokeDasharray="2 2"
+                />
+
+                {/* Soft grey background stroke silhouette */}
+                <path
+                  d={mainGlyphPath}
+                  fill="none"
+                  stroke="#cbd5e1"
+                  strokeWidth={16}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+
+                {/* Primary single-stroke vector path */}
+                <path
+                  d={mainGlyphPath}
+                  fill="none"
+                  stroke="#131b2e"
+                  strokeWidth={showStrokeGuides ? 2.5 : 4}
+                  strokeDasharray={showStrokeGuides ? '5 3' : undefined}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+
+                {/* Numbered Stroke Order Callouts */}
+                {showStrokeGuides &&
+                  strokes.map((poly, idx) => {
+                    const start = poly[0];
+                    if (!start) return null;
+                    const sx = glyphX + start[0] * glyphW;
+                    const sy = glyphY + start[1] * glyphH;
+                    return (
+                      <g key={idx}>
+                        <circle cx={sx} cy={sy} r={8.5} fill="#006398" stroke="#ffffff" strokeWidth={1.5} />
+                        <text
+                          x={sx}
+                          y={sy + 3}
+                          textAnchor="middle"
+                          fontSize={9}
+                          fontWeight={700}
+                          fill="#ffffff"
+                          fontFamily="JetBrains Mono, monospace"
+                        >
+                          {idx + 1}
+                        </text>
+                      </g>
+                    );
+                  })}
+              </svg>
+
+              {/* Bottom-Right Coordinate Readout */}
+              <div className="absolute bottom-2.5 right-3 px-2.5 py-1 rounded bg-white/90 border border-[#c6c6cd]/60 font-mono text-[10px] text-[#45464d]">
+                CHAR: {selectedChar} · {actualCharW}×{style.letterHeightMm}mm · {strokes.length}{' '}
+                {strokes.length === 1 ? 'STROKE' : 'STROKES'}
+              </div>
+            </div>
+
+            {/* Stroke Steps Legend */}
+            <div className="flex flex-wrap items-center gap-4 text-xs text-[#45464d]">
+              {strokes.map((_, idx) => (
+                <div key={idx} className="inline-flex items-center gap-1.5">
+                  <span className="w-5 h-5 rounded-full bg-[#131b2e] text-white font-mono text-[10px] font-semibold flex items-center justify-center">
+                    {idx + 1}
+                  </span>
+                  <span>
+                    {idx === 0
+                      ? 'Primary stem / anchor stroke'
+                      : idx === 1
+                        ? 'Secondary bar / bowl'
+                        : `Finishing stroke ${idx + 1}`}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* 03 / A4 Tracing Strip */}
+          <div className="bg-white rounded-xl border border-[#c6c6cd]/50 shadow-sm p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="font-mono text-[10px] font-medium uppercase tracking-[0.05em] text-[#006398]">
+                  03 / A4 Tracing Strip
+                </div>
+                <h3 className="font-display text-lg font-semibold text-[#191c1e]">
+                  Multi-Row Guided Practice
+                </h3>
+              </div>
+              <span className="font-mono text-[10px] text-[#45464d]">A4 · 210×297mm</span>
+            </div>
+
+            {(
+              [
+                { label: 'ROW 01 · REFERENCE & TRACE', opacities: [1, 0.35, 0.3, 0.25, 0.2, 0] },
+                { label: 'ROW 02 · LIGHT TRACE', opacities: [0.3, 0.22, 0.16, 0, 0, 0] },
+                { label: 'ROW 03 · FREEHAND', opacities: [0.22, 0, 0, 0, 0, 0] },
+              ] as const
+            ).map((row) => (
+              <div key={row.label} className="space-y-1.5">
+                <div className="font-mono text-[10px] text-[#45464d] uppercase">{row.label}</div>
+                <div className="grid grid-cols-6 gap-2 bg-[#f7f9fb] p-2 rounded-lg border border-[#c6c6cd]/40">
+                  {row.opacities.map((op, ci) => (
+                    <div
+                      key={ci}
+                      className="bg-white rounded border border-[#c6c6cd]/40 h-12 flex items-center justify-center relative overflow-hidden"
                     >
-                      <svg
-                        viewBox={`0 0 ${style.letterWidthMm + 4} ${hMm + 5}`}
-                        className="w-full h-14"
-                      >
-                        <rect
-                          x={2}
-                          y={2}
-                          width={wMm}
-                          height={hMm}
-                          fill="none"
-                          stroke="#e2e8f0"
-                          strokeWidth={0.2}
-                        />
-                        <line
-                          x1={1}
-                          y1={2 + hMm}
-                          x2={style.letterWidthMm + 3}
-                          y2={2 + hMm}
-                          stroke="#cbd5e1"
-                          strokeWidth={0.25}
-                        />
-                        {pathD && (
+                      <svg viewBox="0 0 44 48" className="w-11 h-12">
+                        <line x1={2} y1={10} x2={42} y2={10} stroke="#0284c7" strokeOpacity={0.22} strokeDasharray="2 2" strokeWidth={0.7} />
+                        <line x1={2} y1={40} x2={42} y2={40} stroke="#0284c7" strokeOpacity={0.35} strokeWidth={0.8} />
+                        {op > 0 && (
                           <path
-                            d={pathD}
+                            d={stripGlyphPath}
                             fill="none"
-                            stroke="#0f2942"
-                            strokeWidth={style.strokeWidthMm}
+                            stroke="#131b2e"
+                            strokeOpacity={op}
+                            strokeWidth={2.2}
                             strokeLinecap="round"
                             strokeLinejoin="round"
                           />
                         )}
                       </svg>
-                      <div className="text-[10px] font-mono text-slate-500">
-                        <strong className="text-navy-900">{ch}</strong> • {hMm}×{wMm}
-                      </div>
-                    </button>
-                  );
-                })}
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
+            ))}
+          </div>
         </div>
       </div>
     </div>

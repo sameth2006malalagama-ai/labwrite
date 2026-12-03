@@ -13,8 +13,10 @@ import { ReportWorkspace } from './components/editor/ReportWorkspace';
 import { FormattingGuideModal } from './components/guide/FormattingGuideModal';
 import { TechnicalLetteringStudio } from './components/lettering/TechnicalLetteringStudio';
 import { FeedbackModal } from './components/feedback/FeedbackModal';
+import { StudioHeader, StudioNavTab } from './components/common/StudioHeader';
+import { StudioFooter } from './components/common/StudioFooter';
 
-type AppView = 'dashboard' | 'wizard' | 'editor';
+type AppView = 'dashboard' | 'wizard' | 'editor' | 'lettering' | 'guide';
 
 export function App() {
   const [view, setView] = useState<AppView>('dashboard');
@@ -24,8 +26,6 @@ export function App() {
   const [titleLibrary, setTitleLibrary] = useState<string[]>([]);
   const [activeReportId, setActiveReportId] = useState<string | null>(null);
   const [wizardTemplateId, setWizardTemplateId] = useState<string | undefined>();
-  const [showGuide, setShowGuide] = useState<boolean>(false);
-  const [showLetteringStudio, setShowLetteringStudio] = useState<boolean>(false);
   const [showFeedback, setShowFeedback] = useState<boolean>(false);
   const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved');
   const [toast, setToast] = useState<string | null>(null);
@@ -164,8 +164,37 @@ export function App() {
     notify('Custom template removed.');
   };
 
+  const handleStudioNavigate = (tab: StudioNavTab) => {
+    if (tab === 'editor') {
+      if (activeReport) {
+        setView('editor');
+      } else if (reports.length > 0) {
+        setActiveReportId(reports[0].id);
+        setView('editor');
+      } else {
+        handleStartNewReport();
+      }
+      return;
+    }
+    setView(tab);
+  };
+
+  const activeNavTab: StudioNavTab =
+    view === 'wizard' ? 'editor' : view;
+
   return (
-    <>
+    <div
+      className={`${
+        view === 'editor' ? 'h-screen overflow-hidden' : 'min-h-screen'
+      } flex flex-col bg-paper-grid text-[#191c1e]`}
+    >
+      <StudioHeader
+        activeTab={activeNavTab}
+        onNavigate={handleStudioNavigate}
+        onNewReport={() => handleStartNewReport()}
+        onOpenFeedback={() => setShowFeedback(true)}
+      />
+
       {view === 'dashboard' && (
         <Dashboard
           reports={reports}
@@ -179,22 +208,23 @@ export function App() {
           onDownloadPdf={handleQuickDownloadPdf}
           onDeleteReport={handleDeleteReport}
           onImportJson={handleImportJson}
-          onOpenGuide={() => setShowGuide(true)}
-          onOpenLetteringStudio={() => setShowLetteringStudio(true)}
-          onOpenFeedback={() => setShowFeedback(true)}
+          onOpenLetteringStudio={() => setView('lettering')}
+          onOpenBlueprintBuilder={() => handleStudioNavigate('editor')}
           onDeleteCustomTemplate={handleDeleteCustomTemplate}
         />
       )}
 
       {view === 'wizard' && (
-        <NewReportWizard
-          templates={allTemplates}
-          savedProfile={studentProfile}
-          titleLibrary={titleLibrary}
-          initialTemplateId={wizardTemplateId}
-          onCancel={() => setView('dashboard')}
-          onCreate={handleCreateReport}
-        />
+        <div className="flex-1">
+          <NewReportWizard
+            templates={allTemplates}
+            savedProfile={studentProfile}
+            titleLibrary={titleLibrary}
+            initialTemplateId={wizardTemplateId}
+            onCancel={() => setView('dashboard')}
+            onCreate={handleCreateReport}
+          />
+        </div>
       )}
 
       {view === 'editor' && activeReport && (
@@ -205,29 +235,43 @@ export function App() {
           onUpdateReport={handleUpdateReport}
           onBackToDashboard={() => setView('dashboard')}
           onSaveAsTemplate={handleSaveCustomTemplate}
-          onOpenGuide={() => setShowGuide(true)}
-          onOpenLetteringStudio={() => setShowLetteringStudio(true)}
+          onOpenGuide={() => setView('guide')}
+          onOpenLetteringStudio={() => setView('lettering')}
           onOpenFeedback={() => setShowFeedback(true)}
         />
       )}
 
-      {showGuide && <FormattingGuideModal onClose={() => setShowGuide(false)} />}
-      {showLetteringStudio && (
-        <TechnicalLetteringStudio onClose={() => setShowLetteringStudio(false)} />
+      {view === 'lettering' && (
+        <TechnicalLetteringStudio onClose={() => setView('dashboard')} />
       )}
+
+      {view === 'guide' && (
+        <FormattingGuideModal onClose={() => setView('dashboard')} />
+      )}
+
+      {view !== 'editor' && <StudioFooter />}
+
       {showFeedback && (
         <FeedbackModal
-          contextLabel={view === 'editor' ? 'Report Editor' : 'Dashboard'}
+          contextLabel={
+            view === 'editor'
+              ? 'Blueprint Builder'
+              : view === 'lettering'
+                ? 'Lettering Practice Studio'
+                : view === 'guide'
+                  ? 'Formatting Guide'
+                  : 'Studio Dashboard'
+          }
           onClose={() => setShowFeedback(false)}
         />
       )}
 
       {toast && (
-        <div className="fixed bottom-4 right-4 z-50 px-4 py-2.5 rounded-lg bg-navy-900 text-white text-xs font-medium shadow-lg">
+        <div className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-lg bg-[#131b2e] text-white text-xs font-medium shadow-xl border border-white/10">
           {toast}
         </div>
       )}
-    </>
+    </div>
   );
 }
 

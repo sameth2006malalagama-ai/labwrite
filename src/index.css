@@ -15,14 +15,14 @@
 }
 
 @layer components {
-  /* Dark drafting-board blueprint grid (major 40px + minor 8px) */
+  /* Calibrated Drafting — Dark blueprint hero grid (#131b2e with cyan major/minor pitch) */
   .bg-blueprint {
-    background-color: #081a2c;
+    background-color: #131b2e;
     background-image:
-      linear-gradient(rgba(124, 196, 255, 0.09) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(124, 196, 255, 0.09) 1px, transparent 1px),
-      linear-gradient(rgba(124, 196, 255, 0.035) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(124, 196, 255, 0.035) 1px, transparent 1px);
+      linear-gradient(to right, rgba(91, 184, 254, 0.1) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(91, 184, 254, 0.1) 1px, transparent 1px),
+      linear-gradient(to right, rgba(91, 184, 254, 0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(91, 184, 254, 0.035) 1px, transparent 1px);
     background-size:
       40px 40px,
       40px 40px,
@@ -30,37 +30,37 @@
       8px 8px;
   }
 
-  /* Light engineering paper grid for content surfaces */
+  /* Calibrated Drafting — Light cyan-tinted A4 studio grid (#f7f9fb) */
   .bg-paper-grid {
-    background-color: #f7f8fa;
+    background-color: #f7f9fb;
     background-image:
-      linear-gradient(rgba(15, 41, 66, 0.045) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(15, 41, 66, 0.045) 1px, transparent 1px);
+      linear-gradient(to right, rgba(2, 132, 199, 0.06) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(2, 132, 199, 0.06) 1px, transparent 1px);
     background-size: 24px 24px;
   }
 
   .eyebrow {
-    @apply inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em];
+    @apply inline-flex items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.06em];
   }
 
   .section-title {
-    @apply font-display text-xl sm:text-2xl font-semibold tracking-tight text-navy-950;
+    @apply font-display text-xl sm:text-[22px] font-semibold tracking-tight text-[#191c1e];
   }
 
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-navy-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-navy-800 hover:shadow-md active:translate-y-px disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-[#000000] px-4 py-2 text-sm font-medium text-white shadow-xs transition-all hover:bg-[#131b2e] active:translate-y-px disabled:opacity-50;
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-all hover:border-slate-300 hover:bg-slate-50 hover:text-navy-900 active:translate-y-px;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-[#191c1e] transition-all hover:border-slate-300 hover:bg-[#f2f4f6] active:translate-y-px;
   }
 
   .btn-ghost-dark {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-medium text-white/90 backdrop-blur transition-all hover:border-white/30 hover:bg-white/10 active:translate-y-px;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/10 px-4 py-2.5 text-sm font-medium text-white backdrop-blur-sm transition-all hover:bg-white/20 active:translate-y-px;
   }
 
   .surface-card {
-    @apply rounded-2xl border border-slate-200/80 bg-white shadow-card;
+    @apply rounded-xl border border-[#c6c6cd]/50 bg-white shadow-sm;
   }
 }
 

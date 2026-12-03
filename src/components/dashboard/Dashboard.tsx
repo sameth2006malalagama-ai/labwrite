@@ -1,27 +1,18 @@
 import React, { useRef, useState } from 'react';
 import {
-  ArrowUpRight,
-  BookOpen,
-  CheckCircle2,
-  Clock,
+  ArrowRight,
+  Compass,
   Download,
-  FilePlus2,
   FileText,
   FolderOpen,
-  Layers,
-  LayoutTemplate,
-  MessageSquare,
-  Pencil,
+  Grid3X3,
   PenTool,
-  Ruler,
-  Sparkles,
+  Plus,
   Trash2,
   Upload,
-  UserCheck,
 } from 'lucide-react';
 import { LabReport, ReportTemplate, StudentProfile } from '../../types/report';
 import { getReportOverallCompletion } from '../../utils/reportHelpers';
-import { BrandLogo } from '../common/BrandLogo';
 import { CoverThumbnail } from '../common/CoverThumbnail';
 
 interface DashboardProps {
@@ -33,22 +24,40 @@ interface DashboardProps {
   onDownloadPdf: (report: LabReport) => void;
   onDeleteReport: (reportId: string) => void;
   onImportJson: (jsonText: string) => void;
-  onOpenGuide: () => void;
   onOpenLetteringStudio: () => void;
-  onOpenFeedback: () => void;
+  onOpenBlueprintBuilder: () => void;
   onDeleteCustomTemplate: (templateId: string) => void;
 }
 
-function formatDateShort(iso: string): string {
+function formatRelativeTime(iso: string): string {
   try {
-    return new Date(iso).toLocaleDateString(undefined, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
+    const diffMs = Date.now() - new Date(iso).getTime();
+    const mins = Math.floor(diffMs / 60000);
+    if (mins < 1) return 'Edited just now';
+    if (mins < 60) return `Edited ${mins}m ago`;
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return `Edited ${hours}h ago`;
+    const days = Math.floor(hours / 24);
+    if (days === 1) return 'Edited yesterday';
+    if (days < 7) return `Edited ${days}d ago`;
+    return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   } catch {
     return iso;
   }
+}
+
+function getMonogram(title: string, idx: number): { text: string; tone: string } {
+  const words = (title || 'LR').replace(/[^A-Za-z0-9\s]/g, '').trim().split(/\s+/);
+  const text =
+    words.length >= 2
+      ? `${words[0][0] ?? 'L'}${words[1][0] ?? 'R'}`.toUpperCase()
+      : (words[0]?.slice(0, 2) || 'LR').toUpperCase();
+  const tones = [
+    'bg-[#131b2e] text-white',
+    'bg-[#006398] text-white',
+    'bg-[#e6e8ea] text-[#191c1e]',
+  ];
+  return { text, tone: tones[idx % tones.length] };
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({
@@ -60,25 +69,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onDownloadPdf,
   onDeleteReport,
   onImportJson,
-  onOpenGuide,
   onOpenLetteringStudio,
-  onOpenFeedback,
+  onOpenBlueprintBuilder,
   onDeleteCustomTemplate,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [activeFilter, setActiveFilter] = useState<'all' | 'drafts' | 'ready'>('all');
 
-  const draftReports = reports.filter((r) => getReportOverallCompletion(r).percent < 85);
-  const readyReports = reports.filter((r) => getReportOverallCompletion(r).percent >= 85);
-  const filteredReports =
-    activeFilter === 'drafts'
-      ? draftReports
-      : activeFilter === 'ready'
-        ? readyReports
-        : reports;
-
-  const showcaseReport = reports[0];
+  const totalCalibratedSheets = reports.reduce((sum, r) => sum + r.sections.length, 0);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -94,553 +92,390 @@ export const Dashboard: React.FC<DashboardProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-paper-grid flex flex-col">
-      {/* Translucent Sticky Studio Navigation */}
-      <header className="bg-white/85 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <BrandLogo />
-          <div className="flex items-center gap-2 sm:gap-2.5">
-            <button
-              type="button"
-              onClick={onOpenLetteringStudio}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold text-navy-900 bg-sky-50/90 border border-sky-200/90 rounded-xl hover:bg-sky-100/80 transition-all"
+    <div className="flex flex-col w-full flex-1">
+      {/* Dark Blueprint Hero Banner */}
+      <section className="relative w-full bg-blueprint text-white overflow-hidden">
+        <div className="absolute -right-24 -top-24 w-96 h-96 rounded-full bg-[#006398]/25 blur-3xl pointer-events-none" />
+        <div className="relative max-w-7xl mx-auto px-6 lg:px-10 pt-10 pb-20 lg:pt-14 lg:pb-24 flex flex-col lg:flex-row lg:items-end justify-between gap-8">
+          <div className="max-w-2xl flex flex-col gap-4">
+            <div className="inline-flex items-center gap-2 self-start px-2.5 py-1 rounded bg-white/10 backdrop-blur-sm border border-white/10">
+              <span className="w-2 h-2 rounded-full bg-[#5bb8fe] animate-pulse" />
+              <span className="font-mono text-[11px] font-medium tracking-[0.04em] text-[#cce5ff] uppercase">
+                ISO 5457 · A4 DRAFTING WORKSPACE
+              </span>
+            </div>
+            <h1 className="font-display text-3xl sm:text-[40px] font-semibold leading-[1.18] tracking-[-0.02em] text-white">
+              A4 Technical Lettering &amp; Blueprint Studio
+            </h1>
+            <p className="text-sm sm:text-base text-[#bec6e0] max-w-xl leading-relaxed">
+              Calibrated millimetre gridlines, standardized engineering lettering guides, and
+              structured A4 templates built for university lab reports and technical briefs.
+            </p>
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={onOpenBlueprintBuilder}
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-[#006398] text-white text-sm font-medium shadow-md hover:bg-[#5bb8fe] hover:text-[#001d31] transition-all"
+              >
+                <Compass className="w-4 h-4" />
+                <span>Open Blueprint Builder</span>
+              </button>
+              <button
+                type="button"
+                onClick={onOpenLetteringStudio}
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-white/10 text-white text-sm font-medium hover:bg-white/20 transition-all backdrop-blur-sm"
+              >
+                <PenTool className="w-4 h-4" />
+                <span>Practice Lettering</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-4 py-3 rounded-lg border border-white/15 bg-white/5 text-xs sm:text-sm font-medium text-[#dae2fd] hover:bg-white/15 transition-all"
+                title="Import LabWrite JSON backup"
+              >
+                <Upload className="w-4 h-4" />
+                <span>Import Backup</span>
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={handleFileChange}
+                className="hidden"
+              />
+            </div>
+          </div>
+
+          {/* Calibration Spec Card */}
+          <div className="hidden lg:flex items-center gap-6 bg-white/5 backdrop-blur-md p-4 rounded-xl border border-white/10 shadow-lg">
+            <div className="flex flex-col gap-1">
+              <span className="font-mono text-[10px] font-medium tracking-[0.05em] text-[#cce5ff] uppercase">
+                Calibration
+              </span>
+              <span className="font-display text-[22px] font-semibold leading-tight text-white">
+                210 × 297 mm
+              </span>
+              <span className="font-mono text-[11px] text-[#bec6e0]">Scale 1:1 · 300 DPI</span>
+              {studentProfile?.registrationNumber && (
+                <span className="font-mono text-[10px] text-[#5bb8fe] pt-1">
+                  PROFILE · {studentProfile.registrationNumber}
+                </span>
+              )}
+            </div>
+            <svg
+              aria-hidden="true"
+              className="w-20 h-24 text-[#5bb8fe]"
+              fill="none"
+              viewBox="0 0 80 96"
+              xmlns="http://www.w3.org/2000/svg"
             >
-              <PenTool className="w-4 h-4 text-sky-600" />
-              <span className="hidden sm:inline">Lettering Practice</span>
-              <span className="sm:hidden">Practice</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenGuide}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 hover:text-navy-900 transition-all"
-            >
-              <BookOpen className="w-4 h-4 text-slate-500" />
-              <span className="hidden sm:inline">Formatting Guide</span>
-              <span className="sm:hidden">Guide</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenFeedback}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 hover:text-navy-900 transition-all"
-              title="Send feedback or report an issue"
-            >
-              <MessageSquare className="w-4 h-4 text-slate-500" />
-              <span className="hidden md:inline">Feedback</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-all"
-              title="Import LabWrite JSON backup"
-            >
-              <Upload className="w-4 h-4 text-slate-500" />
-              <span className="hidden md:inline">Import Backup</span>
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".json,application/json"
-              onChange={handleFileChange}
-              className="hidden"
-            />
-            <button
-              type="button"
-              onClick={() => onNewReport()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-navy-900 rounded-xl hover:bg-navy-800 shadow-sm hover:shadow-md transition-all active:translate-y-px"
-            >
-              <FilePlus2 className="w-4 h-4" />
-              <span>New Report</span>
-            </button>
+              <rect
+                height="84"
+                rx="2"
+                stroke="currentColor"
+                strokeOpacity="0.7"
+                strokeWidth="1.5"
+                width="64"
+                x="8"
+                y="6"
+              />
+              <line stroke="currentColor" strokeWidth="1.5" x1="16" x2="64" y1="20" y2="20" />
+              <line
+                stroke="currentColor"
+                strokeOpacity="0.5"
+                strokeWidth="1"
+                x1="16"
+                x2="48"
+                y1="30"
+                y2="30"
+              />
+              <line
+                stroke="currentColor"
+                strokeDasharray="3 3"
+                strokeOpacity="0.35"
+                strokeWidth="1"
+                x1="16"
+                x2="64"
+                y1="42"
+                y2="42"
+              />
+              <line
+                stroke="currentColor"
+                strokeDasharray="3 3"
+                strokeOpacity="0.35"
+                strokeWidth="1"
+                x1="16"
+                x2="64"
+                y1="54"
+                y2="54"
+              />
+              <line
+                stroke="currentColor"
+                strokeDasharray="3 3"
+                strokeOpacity="0.35"
+                strokeWidth="1"
+                x1="16"
+                x2="54"
+                y1="66"
+                y2="66"
+              />
+              <rect
+                height="12"
+                stroke="currentColor"
+                strokeOpacity="0.7"
+                strokeWidth="1"
+                width="20"
+                x="44"
+                y="72"
+              />
+            </svg>
           </div>
         </div>
-      </header>
+      </section>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-9">
-        {/* Architectural Blueprint Hero */}
-        <section className="relative overflow-hidden rounded-3xl bg-blueprint text-white shadow-lift border border-navy-800 animate-fade-up">
-          {/* Subtle ambient radial glow */}
-          <div
-            className="pointer-events-none absolute -top-24 -right-24 w-96 h-96 rounded-full opacity-25 blur-3xl"
-            style={{
-              background: 'radial-gradient(circle, #4aa8ff 0%, transparent 70%)',
-            }}
-            aria-hidden="true"
-          />
+      {/* 3 Overlapping Metric Cards */}
+      <section className="max-w-7xl w-full mx-auto px-6 lg:px-10 -mt-8 relative z-10">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="bg-white rounded-xl p-5 border border-[#c6c6cd]/40 shadow-md flex items-center justify-between gap-4">
+            <div className="flex flex-col gap-1 min-w-0">
+              <span className="font-mono text-[11px] font-medium tracking-[0.04em] text-[#45464d] uppercase">
+                Saved Reports
+              </span>
+              <span className="font-display text-[28px] font-semibold leading-9 text-[#191c1e]">
+                {reports.length}
+              </span>
+              <span className="text-xs text-[#006398]">Local storage synced</span>
+            </div>
+            <div className="w-12 h-12 rounded-lg bg-[#cce5ff]/60 text-[#006398] flex items-center justify-center shrink-0">
+              <FolderOpen className="w-5 h-5" />
+            </div>
+          </div>
 
-          <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-8 p-6 sm:p-9 lg:p-11 items-center">
-            {/* Hero Copy & CTAs */}
-            <div className="lg:col-span-7 space-y-5">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-blueprint-400 text-[11px] font-semibold uppercase tracking-[0.14em]">
-                <Ruler className="w-3.5 h-3.5" />
-                A4 Technical Lettering & Handwriting Blueprint Studio
+          <div className="bg-white rounded-xl p-5 border border-[#c6c6cd]/40 shadow-md flex items-center justify-between gap-4">
+            <div className="flex flex-col gap-1 min-w-0">
+              <span className="font-mono text-[11px] font-medium tracking-[0.04em] text-[#45464d] uppercase">
+                Calibrated Sheets
+              </span>
+              <span className="font-display text-[28px] font-semibold leading-9 text-[#191c1e]">
+                {totalCalibratedSheets}
+              </span>
+              <span className="text-xs text-[#45464d]">A4 · 300 DPI ready</span>
+            </div>
+            <div className="w-12 h-12 rounded-lg bg-[#f2f4f6] text-[#131b2e] flex items-center justify-center shrink-0">
+              <FileText className="w-5 h-5" />
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl p-5 border border-[#c6c6cd]/40 shadow-md flex items-center justify-between gap-4">
+            <div className="flex flex-col gap-1 min-w-0">
+              <span className="font-mono text-[11px] font-medium tracking-[0.04em] text-[#45464d] uppercase">
+                Active Grid
+              </span>
+              <span className="font-display text-[28px] font-semibold leading-9 text-[#191c1e]">
+                5×4 mm
+              </span>
+              <span className="text-xs text-[#45464d]">Major / minor pitch</span>
+            </div>
+            <div className="w-12 h-12 rounded-lg bg-[#f2f4f6] text-[#006398] flex items-center justify-center shrink-0">
+              <Grid3X3 className="w-5 h-5" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Main 12-Col Split: Recent Reports (7) + Academic Report Templates (5) */}
+      <section className="max-w-7xl w-full mx-auto px-6 lg:px-10 py-8 mt-2">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Left: 01 / Recent Reports & Drafts */}
+          <div className="lg:col-span-7 flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[11px] font-medium tracking-[0.04em] text-[#006398] uppercase">
+                  01 /
+                </span>
+                <h2 className="font-display text-[22px] font-semibold tracking-[-0.01em] text-[#191c1e]">
+                  Recent Reports &amp; Drafts
+                </h2>
               </div>
+              <span className="font-mono text-[11px] font-medium text-[#45464d] bg-[#f2f4f6] border border-[#c6c6cd]/50 px-2.5 py-1 rounded uppercase">
+                {reports.length} ACTIVE
+              </span>
+            </div>
 
-              <h1 className="font-display text-2xl sm:text-4xl lg:text-[40px] font-bold tracking-tight leading-[1.12] text-white">
-                {studentProfile?.fullName
-                  ? `Ready for your next practical, ${studentProfile.fullName.split(' ')[0]}?`
-                  : 'Precision blueprints for handwritten engineering lab reports.'}
-              </h1>
-
-              <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
-                Prepare academically structured A4 blueprints with custom single-stroke SVG
-                lettering (<span className="font-mono text-white">10×8 mm</span>,{' '}
-                <span className="font-mono text-white">5×4 mm</span>,{' '}
-                <span className="font-mono text-white">4×3 mm</span>), millimetre graph grids, and
-                calibrated light-grey printable guides.
-              </p>
-
-              {studentProfile?.registrationNumber && (
-                <div className="inline-flex flex-wrap items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-white/8 border border-white/12 text-xs text-slate-200">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
-                    <UserCheck className="w-3.5 h-3.5" />
-                    Saved Profile:
-                  </span>
-                  <span className="font-mono text-white">
-                    {studentProfile.registrationNumber}
-                  </span>
-                  {studentProfile.groupNumber && (
-                    <span className="text-slate-300">• {studentProfile.groupNumber}</span>
-                  )}
-                  {studentProfile.semester && (
-                    <span className="text-slate-300">• {studentProfile.semester}</span>
-                  )}
-                </div>
-              )}
-
-              <div className="pt-1 flex flex-wrap items-center gap-3">
+            {reports.length === 0 ? (
+              <div className="bg-white rounded-xl border border-dashed border-[#c6c6cd] p-8 text-center space-y-3">
+                <p className="text-sm font-semibold text-[#191c1e]">No A4 reports saved yet</p>
+                <p className="text-xs text-[#45464d] max-w-sm mx-auto">
+                  Start a new calibrated A4 engineering lab report or pick an ISO A4 template on the
+                  right.
+                </p>
                 <button
                   type="button"
                   onClick={() => onNewReport()}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-navy-950 bg-white rounded-xl hover:bg-sky-50 shadow-glow transition-all active:translate-y-px"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#000000] text-white text-xs font-medium hover:bg-[#131b2e] transition-colors"
                 >
-                  <FilePlus2 className="w-4 h-4 text-navy-900" />
-                  New Laboratory Report
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenLetteringStudio}
-                  className="btn-ghost-dark rounded-xl"
-                >
-                  <PenTool className="w-4 h-4 text-blueprint-400" />
-                  A–Z & 0–9 Lettering Studio
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenGuide}
-                  className="btn-ghost-dark rounded-xl"
-                >
-                  <BookOpen className="w-4 h-4 text-blueprint-400" />
-                  Academic Standards
+                  <Plus className="w-3.5 h-3.5" />
+                  Create First Report
                 </button>
               </div>
-
-              {/* 4-Step Workflow Strip */}
-              <div className="pt-4 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                {[
-                  ['01', 'Enter Details', 'Student & practical info'],
-                  ['02', 'Customize Sheets', 'Tables, math & axes'],
-                  ['03', 'Preview Grey', '10%, 20% or 30% ink'],
-                  ['04', 'Print & Handwrite', '100% scale on A4'],
-                ].map(([num, title, sub]) => (
-                  <div key={num} className="space-y-0.5">
-                    <div className="font-mono text-[10px] font-semibold text-blueprint-400">
-                      STEP {num}
-                    </div>
-                    <div className="font-semibold text-white">{title}</div>
-                    <div className="text-[11px] text-slate-400">{sub}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Right: Floating Live Technical-Lettering A4 Specimen */}
-            <div className="lg:col-span-5 flex justify-center lg:justify-end">
-              <div className="relative w-full max-w-[270px] sm:max-w-[290px]">
-                {/* Dimension callout badges */}
-                <div className="hidden sm:flex items-center gap-1.5 absolute -left-8 top-6 z-10 px-2.5 py-1 rounded-lg bg-navy-950/90 border border-blueprint-400/40 text-[10px] font-mono text-blueprint-400 shadow-lg">
-                  <span>A4 • 210 × 297 mm</span>
-                </div>
-                <div className="hidden sm:flex items-center gap-1.5 absolute -left-8 bottom-10 z-10 px-2.5 py-1 rounded-lg bg-navy-950/90 border border-emerald-400/40 text-[10px] font-mono text-emerald-300 shadow-lg">
-                  <Sparkles className="w-3 h-3" />
-                  <span>Vector SVG Paths</span>
-                </div>
-
-                <div className="rounded-xl bg-white p-2.5 shadow-sheet ring-1 ring-white/20 transition-transform duration-500 hover:-translate-y-1">
-                  <CoverThumbnail
-                    title={showcaseReport?.experimentTitle || 'ANALYSIS OF A PLANE TRUSS'}
-                    name={
-                      showcaseReport?.studentInfo.fullName ||
-                      studentProfile?.fullName ||
-                      'PERERA K.A.S.'
-                    }
-                    registrationNumber={
-                      showcaseReport?.studentInfo.registrationNumber ||
-                      studentProfile?.registrationNumber ||
-                      'E/22/012'
-                    }
-                    groupNumber={
-                      showcaseReport?.studentInfo.groupNumber ||
-                      studentProfile?.groupNumber ||
-                      'GROUP A1.1'
-                    }
-                    semester={
-                      showcaseReport?.studentInfo.semester ||
-                      studentProfile?.semester ||
-                      'SEMESTER 03'
-                    }
-                    labDate={showcaseReport?.labDate || '2026-11-29'}
-                    strokeScale={2.6}
-                    showGlyphBoxes
-                    showDimensions
-                    className="w-full h-auto rounded border border-slate-100"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Quick Metrics Strip */}
-        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
-          <div className="surface-card p-4 sm:p-5 flex items-start justify-between">
-            <div>
-              <div className="text-xs font-medium text-slate-500">Total Practicals</div>
-              <div className="mt-1 font-display text-2xl sm:text-3xl font-bold text-navy-950">
-                {reports.length}
-              </div>
-              <div className="mt-0.5 text-[11px] text-slate-400">Stored locally in browser</div>
-            </div>
-            <div className="w-9 h-9 rounded-xl bg-navy-50 text-navy-900 flex items-center justify-center">
-              <Layers className="w-4 h-4" />
-            </div>
-          </div>
-
-          <div className="surface-card p-4 sm:p-5 flex items-start justify-between">
-            <div>
-              <div className="text-xs font-medium text-slate-500">Saved Drafts</div>
-              <div className="mt-1 font-display text-2xl sm:text-3xl font-bold text-amber-600">
-                {draftReports.length}
-              </div>
-              <div className="mt-0.5 text-[11px] text-slate-400">In-progress blueprints</div>
-            </div>
-            <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-              <Clock className="w-4 h-4" />
-            </div>
-          </div>
-
-          <div className="surface-card p-4 sm:p-5 flex items-start justify-between">
-            <div>
-              <div className="text-xs font-medium text-slate-500">Print-Ready (85%+)</div>
-              <div className="mt-1 font-display text-2xl sm:text-3xl font-bold text-emerald-600">
-                {readyReports.length}
-              </div>
-              <div className="mt-0.5 text-[11px] text-slate-400">Sections configured</div>
-            </div>
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <CheckCircle2 className="w-4 h-4" />
-            </div>
-          </div>
-
-          <div className="surface-card p-4 sm:p-5 flex items-start justify-between">
-            <div>
-              <div className="text-xs font-medium text-slate-500">Report Templates</div>
-              <div className="mt-1 font-display text-2xl sm:text-3xl font-bold text-sky-600">
-                {templates.length}
-              </div>
-              <div className="mt-0.5 text-[11px] text-slate-400">Built-in & custom</div>
-            </div>
-            <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
-              <LayoutTemplate className="w-4 h-4" />
-            </div>
-          </div>
-        </section>
-
-        {/* Recent Reports & Saved Drafts */}
-        <section className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-navy-900 text-white flex items-center justify-center">
-                <FolderOpen className="w-4 h-4" />
-              </div>
-              <div>
-                <h2 className="font-display text-lg sm:text-xl font-bold text-navy-950">
-                  Recent Reports & Saved Drafts
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Reopen any report to refine sections or print light-grey A4 handwriting guides
-                </p>
-              </div>
-            </div>
-
-            <div className="inline-flex bg-white border border-slate-200/90 rounded-xl p-1 shadow-2xs self-start">
-              {(['all', 'drafts', 'ready'] as const).map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => setActiveFilter(tab)}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
-                    activeFilter === tab
-                      ? 'bg-navy-900 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-navy-900'
-                  }`}
-                >
-                  {tab === 'all'
-                    ? `All (${reports.length})`
-                    : tab === 'drafts'
-                      ? `Drafts (${draftReports.length})`
-                      : `Ready (${readyReports.length})`}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {filteredReports.length === 0 ? (
-            <div className="surface-card border-dashed border-slate-300 p-10 text-center space-y-3.5">
-              <div className="w-12 h-12 rounded-2xl bg-navy-50 text-navy-800 flex items-center justify-center mx-auto">
-                <FileText className="w-6 h-6" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="font-display text-base font-bold text-navy-950">
-                  {reports.length === 0
-                    ? 'Start your first laboratory report blueprint'
-                    : 'No reports match this filter'}
-                </h3>
-                <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
-                  Select the Plane Truss practical template or configure a custom structure. Every
-                  change auto-saves privately in your browser.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNewReport()}
-                className="btn-primary rounded-xl text-xs"
-              >
-                <FilePlus2 className="w-4 h-4" />
-                Create Laboratory Report
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {filteredReports.map((report) => {
-                const status = getReportOverallCompletion(report);
-                const isComplete = status.percent >= 85;
-                return (
-                  <article
-                    key={report.id}
-                    className="group surface-card p-5 hover:border-slate-300 hover:shadow-md transition-all flex flex-col justify-between gap-4"
-                  >
-                    <div className="flex gap-4">
-                      {/* Live Miniature A4 Cover Thumbnail */}
-                      <button
-                        type="button"
-                        onClick={() => onEditReport(report.id)}
-                        className="w-20 shrink-0 rounded-lg border border-slate-200 bg-slate-50 p-1 shadow-2xs group-hover:border-sky-300 transition-colors self-start"
-                        title="Open report workspace"
-                      >
-                        <CoverThumbnail
-                          title={report.experimentTitle}
-                          name={report.studentInfo.fullName}
-                          registrationNumber={report.studentInfo.registrationNumber}
-                          groupNumber={report.studentInfo.groupNumber}
-                          semester={report.studentInfo.semester}
-                          labDate={report.labDate}
-                          strokeScale={3.4}
-                        />
-                      </button>
-
-                      <div className="flex-1 min-w-0 space-y-2.5">
-                        <div className="flex items-start justify-between gap-2">
-                          <h3 className="font-display text-sm font-bold text-navy-950 leading-snug line-clamp-2">
-                            {report.experimentTitle || 'Untitled Practical Report'}
-                          </h3>
-                          <span
-                            className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${
-                              isComplete
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                : 'bg-amber-50 text-amber-700 border border-amber-200'
-                            }`}
-                          >
-                            {isComplete ? (
-                              <CheckCircle2 className="w-3 h-3" />
-                            ) : (
-                              <Clock className="w-3 h-3" />
-                            )}
-                            {status.percent}%
-                          </span>
-                        </div>
-
-                        <div className="text-xs text-slate-600 space-y-0.5">
-                          <div className="font-medium text-slate-800 truncate">
-                            {report.studentInfo.fullName || 'Unnamed Student'}
-                          </div>
-                          {report.studentInfo.registrationNumber && (
-                            <div className="text-[11px] font-mono text-slate-500">
-                              {report.studentInfo.registrationNumber}
-                              {report.studentInfo.groupNumber
-                                ? ` • ${report.studentInfo.groupNumber}`
-                                : ''}
-                            </div>
-                          )}
-                          <div className="text-[10.5px] text-slate-400 pt-0.5">
-                            Updated {formatDateShort(report.updatedAt)}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+            ) : (
+              <div className="flex flex-col gap-3">
+                {reports.map((rep, idx) => {
+                  const comp = getReportOverallCompletion(rep);
+                  const mono = getMonogram(rep.experimentTitle, idx);
+                  return (
+                    <article
+                      key={rep.id}
+                      className="bg-white rounded-xl p-5 border border-[#c6c6cd]/45 shadow-sm hover:shadow-md transition-shadow flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    >
+                      <div className="flex items-start gap-4 min-w-0">
                         <div
-                          className={`h-full rounded-full transition-all duration-300 ${
-                            isComplete ? 'bg-emerald-500' : 'bg-sky-600'
-                          }`}
-                          style={{ width: `${status.percent}%` }}
-                        />
+                          className={`w-11 h-11 rounded-lg flex items-center justify-center shrink-0 font-mono text-[13px] font-medium ${mono.tone}`}
+                        >
+                          {mono.text}
+                        </div>
+                        <div className="flex flex-col gap-1 min-w-0">
+                          <h3 className="text-[15px] font-semibold text-[#191c1e] truncate">
+                            {rep.experimentTitle || 'Untitled Lab Report'}
+                          </h3>
+                          <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-[#45464d]">
+                            <span>{formatRelativeTime(rep.updatedAt)}</span>
+                            <span>·</span>
+                            <span className="text-[#006398]">
+                              {comp.completedSections} / {comp.totalSections} sections
+                            </span>
+                            {rep.studentInfo.registrationNumber && (
+                              <>
+                                <span>·</span>
+                                <span>{rep.studentInfo.registrationNumber}</span>
+                              </>
+                            )}
+                          </div>
+                          <div className="w-40 h-1.5 bg-[#f2f4f6] rounded-full overflow-hidden mt-1">
+                            <div
+                              className="h-full bg-[#006398] rounded-full transition-all"
+                              style={{ width: `${Math.max(8, comp.percent)}%` }}
+                            />
+                          </div>
+                        </div>
                       </div>
-                      <div className="flex items-center justify-between text-[11px] text-slate-500">
-                        <span>
-                          {status.completedSections}/{status.totalSections} sections configured
-                        </span>
-                        <span>Created {formatDateShort(report.createdAt)}</span>
-                      </div>
-                    </div>
 
-                    <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onEditReport(report.id)}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-navy-900 rounded-xl hover:bg-navy-800 transition-all"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                        Open Studio
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDownloadPdf(report)}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-navy-900 bg-slate-100 rounded-xl hover:bg-slate-200 transition-colors"
-                        title="Download Light-Grey A4 Preparation Guide PDF"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        Guide PDF
-                      </button>
-                      {confirmDeleteId === report.id ? (
+                      <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
-                          onClick={() => {
-                            onDeleteReport(report.id);
-                            setConfirmDeleteId(null);
-                          }}
-                          className="px-2.5 py-2 text-xs font-semibold text-white bg-red-600 rounded-xl hover:bg-red-700 transition-colors"
+                          onClick={() => onDownloadPdf(rep)}
+                          title="Quick download A4 PDF guide"
+                          className="p-2 rounded-lg border border-[#c6c6cd]/60 text-[#45464d] hover:text-[#006398] hover:border-[#006398]/50 hover:bg-[#f7f9fb] transition-colors"
                         >
-                          Confirm
+                          <Download className="w-4 h-4" />
                         </button>
-                      ) : (
+                        {confirmDeleteId === rep.id ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeleteReport(rep.id);
+                              setConfirmDeleteId(null);
+                            }}
+                            className="px-2.5 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700"
+                          >
+                            Confirm
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(rep.id)}
+                            title="Delete report"
+                            className="p-2 rounded-lg border border-[#c6c6cd]/60 text-[#45464d] hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => setConfirmDeleteId(report.id)}
-                          className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors"
-                          title="Delete report"
-                          aria-label="Delete report"
+                          onClick={() => onEditReport(rep.id)}
+                          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#000000] text-white text-sm font-medium hover:bg-[#131b2e] transition-colors"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <span>Resume</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Right: 02 / Academic Report Templates */}
+          <div className="lg:col-span-5 flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[11px] font-medium tracking-[0.04em] text-[#006398] uppercase">
+                  02 /
+                </span>
+                <h2 className="font-display text-[22px] font-semibold tracking-[-0.01em] text-[#191c1e]">
+                  Academic Report Templates
+                </h2>
+              </div>
+              <span className="font-mono text-[11px] font-medium text-[#45464d] bg-[#f2f4f6] border border-[#c6c6cd]/50 px-2.5 py-1 rounded uppercase">
+                ISO A4
+              </span>
+            </div>
+
+            <div className="flex flex-col gap-3">
+              {templates.map((tpl) => (
+                <div
+                  key={tpl.id}
+                  className="bg-white rounded-xl p-4 border border-[#c6c6cd]/45 shadow-sm hover:shadow-md transition-shadow flex items-center gap-4"
+                >
+                  <div className="w-16 rounded bg-[#f2f4f6] border border-[#c6c6cd]/40 overflow-hidden shrink-0">
+                    <CoverThumbnail
+                      title={tpl.name.toUpperCase()}
+                      name={studentProfile?.fullName || 'STUDENT NAME'}
+                      registrationNumber={studentProfile?.registrationNumber || 'E/22/001'}
+                      className="w-full"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1 min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-[15px] font-semibold text-[#191c1e] truncate">
+                        {tpl.name}
+                      </h3>
+                      {!tpl.isBuiltIn && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteCustomTemplate(tpl.id)}
+                          title="Delete custom template"
+                          className="p-1 text-slate-400 hover:text-red-600 rounded"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       )}
                     </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* Report Templates Section */}
-        <section className="space-y-4">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-sky-600 text-white flex items-center justify-center">
-              <LayoutTemplate className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="font-display text-lg sm:text-xl font-bold text-navy-950">
-                Laboratory Report Templates
-              </h2>
-              <p className="text-xs text-slate-500">
-                Standard academic section structures ready for handwritten report preparation
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {templates.map((tpl) => (
-              <div
-                key={tpl.id}
-                className="surface-card p-5 hover:border-slate-300 hover:shadow-md transition-all flex flex-col justify-between gap-4"
-              >
-                <div className="space-y-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="font-display text-base font-bold text-navy-950">{tpl.name}</h3>
-                    <span
-                      className={`text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md shrink-0 ${
-                        tpl.isBuiltIn
-                          ? 'bg-sky-50 text-sky-700 border border-sky-200/80'
-                          : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      {tpl.isBuiltIn ? 'Standard' : 'Custom'}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">{tpl.description}</p>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {tpl.sections.map((s, idx) => (
-                      <span
-                        key={`${tpl.id}-${idx}`}
-                        className="text-[10.5px] bg-slate-50 border border-slate-200/90 text-slate-700 px-2 py-0.5 rounded-md font-medium"
+                    <p className="text-xs text-[#45464d] line-clamp-2 leading-relaxed">
+                      {tpl.description}
+                    </p>
+                    <div className="pt-1.5 flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onNewReport(tpl.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-[#cce5ff]/60 text-[#004b73] font-mono text-[11px] font-medium hover:bg-[#006398] hover:text-white transition-colors"
                       >
-                        <span className="font-mono text-slate-400 mr-1">{idx + 1}.</span>
-                        {s.title}
+                        <span>Use Template</span>
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                      <span className="font-mono text-[10px] text-[#76777d]">
+                        {tpl.sections.length} SHEETS
                       </span>
-                    ))}
+                    </div>
                   </div>
                 </div>
-
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onNewReport(tpl.id)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-navy-900 bg-slate-100 rounded-xl hover:bg-navy-900 hover:text-white transition-all"
-                  >
-                    <span>Start With Template</span>
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  </button>
-                  {!tpl.isBuiltIn && (
-                    <button
-                      type="button"
-                      onClick={() => onDeleteCustomTemplate(tpl.id)}
-                      className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors"
-                      title="Delete custom template"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      </main>
-
-      <footer className="border-t border-slate-200/80 bg-white py-5 px-4 sm:px-6">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
-          <div className="flex items-center gap-2">
-            <span className="font-display font-bold text-navy-900">LabWrite</span>
-            <span>•</span>
-            <span>A4 Handwritten Engineering Lab Report Assistant</span>
-          </div>
-          <div>
-            100% local IndexedDB storage — your academic profile and drafts stay private on your
-            device.
+              ))}
+            </div>
           </div>
         </div>
-      </footer>
+      </section>
     </div>
   );
 };
