@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ChevronDown, ChevronUp, Grid, SlidersHorizontal } from 'lucide-react';
 import {
   PageBorderEdges,
+  PageBorderStyle,
   PageLayoutConfig,
   SectionType,
   SheetPattern,
@@ -163,6 +164,96 @@ export const PageLayoutControls: React.FC<PageLayoutControlsProps> = ({
               </label>
             )}
           </div>
+
+          {/* Row 1b: Custom Border Margins (mm), Width & Style */}
+          {activeBordersCount > 0 && (
+            <div className="p-3 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+                  Custom Border Adjustment (mm)
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    update({
+                      borderTopMm: 12,
+                      borderRightMm: sectionType === 'front-page' ? 12 : 15,
+                      borderBottomMm: sectionType === 'front-page' ? 12 : 15,
+                      borderLeftMm: sectionType === 'front-page' ? 12 : 20,
+                      borderWidthMm: 0.4,
+                      borderStyle: 'solid',
+                    })
+                  }
+                  className="text-[10.5px] text-sky-700 hover:underline font-medium"
+                >
+                  Reset Defaults
+                </button>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
+                {(
+                  [
+                    { key: 'borderTopMm', label: 'Top (mm)', def: 12 },
+                    { key: 'borderRightMm', label: 'Right (mm)', def: sectionType === 'front-page' ? 12 : 15 },
+                    { key: 'borderBottomMm', label: 'Bottom (mm)', def: sectionType === 'front-page' ? 12 : 15 },
+                    { key: 'borderLeftMm', label: 'Left (mm)', def: sectionType === 'front-page' ? 12 : 20 },
+                  ] as const
+                ).map((item) => (
+                  <label key={item.key} className="block space-y-0.5">
+                    <span className="block text-[10px] font-semibold text-slate-500">
+                      {item.label}
+                    </span>
+                    <input
+                      type="number"
+                      min={4}
+                      max={45}
+                      step={1}
+                      value={current[item.key] ?? item.def}
+                      onChange={(e) => {
+                        const v = parseFloat(e.target.value);
+                        if (!Number.isNaN(v)) {
+                          update({ [item.key]: Math.max(4, Math.min(45, v)) });
+                        }
+                      }}
+                      className="w-full px-2 py-1 text-xs font-mono border border-slate-300 rounded-lg bg-white"
+                    />
+                  </label>
+                ))}
+                <label className="block space-y-0.5">
+                  <span className="block text-[10px] font-semibold text-slate-500">
+                    Width (mm)
+                  </span>
+                  <input
+                    type="number"
+                    min={0.2}
+                    max={2}
+                    step={0.1}
+                    value={current.borderWidthMm ?? 0.4}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      if (!Number.isNaN(v)) {
+                        update({ borderWidthMm: Math.max(0.2, Math.min(2, v)) });
+                      }
+                    }}
+                    className="w-full px-2 py-1 text-xs font-mono border border-slate-300 rounded-lg bg-white"
+                  />
+                </label>
+                <label className="block space-y-0.5">
+                  <span className="block text-[10px] font-semibold text-slate-500">Style</span>
+                  <select
+                    value={current.borderStyle ?? 'solid'}
+                    onChange={(e) =>
+                      update({ borderStyle: e.target.value as PageBorderStyle })
+                    }
+                    className="w-full px-2 py-1 text-xs border border-slate-300 rounded-lg bg-white"
+                  >
+                    <option value="solid">Solid</option>
+                    <option value="dashed">Dashed</option>
+                    <option value="double">Double</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+          )}
 
           {/* Row 2: Sheet Pattern Selector */}
           {supportsPatternPicker && (

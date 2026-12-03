@@ -6,6 +6,7 @@ import {
   Grid,
   LineChart,
   Move,
+  Pencil,
   Plus,
   RotateCcw,
   RotateCw,
@@ -30,6 +31,7 @@ import {
   FreeformTableElement,
 } from '../../../types/report';
 import { createFreeformElement } from '../../../templates/builtInTemplates';
+import { DrawingPadEditor } from './DrawingPadEditor';
 
 interface FreeformCanvasEditorProps {
   elements: FreeformElement[];
@@ -74,6 +76,12 @@ const ELEMENT_PALETTE: {
     desc: 'Movable writing lines',
     icon: <AlignLeft className="w-3.5 h-3.5" />,
   },
+  {
+    kind: 'drawing',
+    label: 'Drawing',
+    desc: 'Pen, arrows & shapes',
+    icon: <Pencil className="w-3.5 h-3.5" />,
+  },
 ];
 
 const KIND_LABELS: Record<FreeformElementKind, string> = {
@@ -82,6 +90,7 @@ const KIND_LABELS: Record<FreeformElementKind, string> = {
   'square-grid': 'Square Sheet Grid',
   table: 'Table',
   'ruled-lines': 'Ruled Block',
+  drawing: 'Drawing / Sketch',
 };
 
 export const FreeformCanvasEditor: React.FC<FreeformCanvasEditorProps> = ({
@@ -369,6 +378,17 @@ export const FreeformCanvasEditor: React.FC<FreeformCanvasEditorProps> = ({
                     }
                   />
                 )}
+
+                {el.kind === 'drawing' && (
+                  <DrawingPadEditor
+                    el={el}
+                    onUpdate={(patch) =>
+                      updateElement(el.id, (cur) =>
+                        cur.kind === 'drawing' ? { ...cur, ...patch } : cur
+                      )
+                    }
+                  />
+                )}
               </div>
             );
           })}
@@ -403,23 +423,78 @@ const NumField: React.FC<{
   </label>
 );
 
+const LETTER_SIZE_PRESETS = [
+  { label: '10×8 Title', h: 10, w: 8 },
+  { label: '7×5.5 Sub', h: 7, w: 5.5 },
+  { label: '5×4 Head', h: 5, w: 4 },
+  { label: '4×3 Detail', h: 4, w: 3 },
+  { label: '3×2.5 Small', h: 3, w: 2.5 },
+];
+
 const LetteringBoxFields: React.FC<{
   el: FreeformLetteringBox;
   onUpdate: (patch: Partial<FreeformLetteringBox>) => void;
-}> = ({ el, onUpdate }) => (
+}> = ({ el, onUpdate }) => {
+  const textLines = (el.text || 'TEXT').split(/\r?\n/);
+  const hasLineStyles = Boolean(el.lineStyles && el.lineStyles.length > 0);
+
+  const togglePerLineStyles = (enabled: boolean) => {
+    if (!enabled) {
+      onUpdate({ lineStyles: undefined });
+      return;
+    }
+    const next = textLines.map((_, i) => ({
+      heightMm: el.lineStyles?.[i]?.heightMm ?? el.letterHeightMm,
+      widthMm: el.lineStyles?.[i]?.widthMm ?? el.letterWidthMm,
+      underline: el.lineStyles?.[i]?.underline ?? el.underline,
+    }));
+    onUpdate({ lineStyles: next });
+  };
+
+  const updateLineStyle = (
+    idx: number,
+    patch: Partial<{ heightMm: number; widthMm: number; underline: boolean }>
+  ) => {
+    const next = textLines.map((_, i) => {
+      const base = el.lineStyles?.[i] ?? {
+        heightMm: el.letterHeightMm,
+        widthMm: el.letterWidthMm,
+        underline: el.underline,
+      };
+      return i === idx ? { ...base, ...patch } : base;
+    });
+    onUpdate({ lineStyles: next });
+  };
+
+  return (
   <div className="space-y-2.5 pt-2 border-t border-slate-100">
-    <label className="block space-y-1">
-      <span className="block text-[11px] font-semibold text-slate-700">
-        Lettering Text (UPPERCASE technical lettering)
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <span className="text-[11px] font-semibold text-slate-700">
+        Lettering Text (press Enter for multi-line height/width variations)
       </span>
-      <textarea
-        rows={2}
-        value={el.text}
-        onChange={(e) => onUpdate({ text: e.target.value })}
-        placeholder="e.g., FREE BODY DIAGRAM"
-        className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg focus:outline-none focus:border-sky-600"
-      />
-    </label>
+      <div className="flex flex-wrap items-center gap-1">
+        {LETTER_SIZE_PRESETS.map((p) => (
+          <button
+            key={p.label}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onUpdate({ letterHeightMm: p.h, letterWidthMm: p.w });
+            }}
+            className="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-sky-100 text-[10px] font-mono text-slate-700 hover:text-sky-900 transition-colors"
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+    </div>
+    <textarea
+      rows={2}
+      value={el.text}
+      onChange={(e) => onUpdate({ text: e.target.value })}
+      placeholder="e.g., FREE BODY DIAGRAM"
+      className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg focus:outline-none focus:border-sky-600"
+    />
 
     <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
       <NumField
@@ -519,9 +594,73 @@ const LetteringBoxFields: React.FC<{
         />
         Print Letters on PDF
       </label>
+      <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-sky-800 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={hasLineStyles}
+          onChange={(e) => togglePerLineStyles(e.target.checked)}
+          className="rounded border-slate-300"
+        />
+        Per-Line Height &amp; Width Variations
+      </label>
     </div>
+
+    {hasLineStyles && (
+      <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
+        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+          Line-by-Line Letter Height &amp; Width (mm)
+        </div>
+        {textLines.map((lineText, idx) => {
+          const ov = el.lineStyles?.[idx] ?? {
+            heightMm: el.letterHeightMm,
+            widthMm: el.letterWidthMm,
+            underline: el.underline,
+          };
+          return (
+            <div
+              key={idx}
+              className="grid grid-cols-12 gap-1.5 items-center text-[11px]"
+            >
+              <span className="col-span-4 font-mono text-[10px] text-slate-600 truncate">
+                L{idx + 1}: {lineText || '(empty)'}
+              </span>
+              <div className="col-span-3">
+                <NumField
+                  label="H (mm)"
+                  value={ov.heightMm}
+                  min={2}
+                  max={25}
+                  step={0.5}
+                  onChange={(v) => updateLineStyle(idx, { heightMm: Math.max(2, Math.min(25, v)) })}
+                />
+              </div>
+              <div className="col-span-3">
+                <NumField
+                  label="W (mm)"
+                  value={ov.widthMm}
+                  min={1.5}
+                  max={20}
+                  step={0.5}
+                  onChange={(v) => updateLineStyle(idx, { widthMm: Math.max(1.5, Math.min(20, v)) })}
+                />
+              </div>
+              <label className="col-span-2 inline-flex items-center justify-end gap-1 text-[10px] text-slate-600 pt-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={ov.underline ?? el.underline}
+                  onChange={(e) => updateLineStyle(idx, { underline: e.target.checked })}
+                  className="rounded border-slate-300"
+                />
+                UL
+              </label>
+            </div>
+          );
+        })}
+      </div>
+    )}
   </div>
-);
+  );
+};
 
 const GraphElementFields: React.FC<{
   el: FreeformGraphElement;

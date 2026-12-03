@@ -30,6 +30,12 @@ export function getDefaultPageLayout(type: SectionType): PageLayoutConfig {
       bottom: isFront,
       left: isFront,
     },
+    borderTopMm: isFront ? 12 : 12,
+    borderRightMm: isFront ? 12 : 15,
+    borderBottomMm: isFront ? 12 : 15,
+    borderLeftMm: isFront ? 12 : 20,
+    borderWidthMm: 0.4,
+    borderStyle: 'solid',
     sheetPattern:
       type === 'calculations'
         ? 'squares'
@@ -548,6 +554,19 @@ export function createFreeformElement(
         rows: 6,
         lineSpacingMm: 8.5,
         notes: '',
+      };
+    case 'drawing':
+      return {
+        id,
+        kind: 'drawing',
+        xMm: baseX,
+        yMm: baseY,
+        widthMm: 130,
+        heightMm: 80,
+        title: 'Diagram / Sketch',
+        strokes: [],
+        showBorder: true,
+        showGrid: true,
       };
   }
 }

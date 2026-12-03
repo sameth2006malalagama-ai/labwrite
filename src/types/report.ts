@@ -22,14 +22,22 @@ export interface PageBorderEdges {
 
 export type SheetPattern = 'default' | 'squares' | 'ruled' | 'blank' | 'dots' | 'boxes';
 
+export type PageBorderStyle = 'solid' | 'dashed' | 'double';
+
 export interface PageLayoutConfig {
   showHeading: boolean;
   borders: PageBorderEdges;
+  borderTopMm?: number;
+  borderRightMm?: number;
+  borderBottomMm?: number;
+  borderLeftMm?: number;
+  borderWidthMm?: number;
+  borderStyle?: PageBorderStyle;
   sheetPattern: SheetPattern;
   squareSizeMm: number; // e.g., 5 or 10 mm
   gridRows: number; // 0 = auto-fit available height
   gridCols: number; // 0 = auto-fit available width
-  ruledRows: number; // e.g., 24
+  ruledRows: number; // e.g., 28
   ruleSpacingMm: number; // e.g., 8.5
 }
 
@@ -38,7 +46,25 @@ export type FreeformElementKind =
   | 'graph'
   | 'square-grid'
   | 'table'
-  | 'ruled-lines';
+  | 'ruled-lines'
+  | 'drawing';
+
+export interface LetteringLineStyleOverride {
+  heightMm: number;
+  widthMm: number;
+  underline?: boolean;
+}
+
+export type DrawingToolKind = 'pen' | 'line' | 'arrow' | 'rect' | 'ellipse';
+
+export interface DrawingStroke {
+  id: string;
+  tool: DrawingToolKind;
+  /** Normalized [0..1, 0..1] coordinates relative to the drawing element's widthMm × heightMm */
+  points: [number, number][];
+  strokeWidthMm: number;
+  dashed?: boolean;
+}
 
 export interface FreeformElementBase {
   id: string;
@@ -62,9 +88,18 @@ export interface FreeformLetteringBox extends FreeformElementBase {
   underline: boolean;
   align: 'left' | 'center' | 'right';
   verticalAlign?: 'top' | 'middle' | 'bottom';
+  lineStyles?: LetteringLineStyleOverride[];
   showLetterBoxes: boolean;
   showOuterBox: boolean;
   showTextInPdf: boolean;
+}
+
+export interface FreeformDrawingElement extends FreeformElementBase {
+  kind: 'drawing';
+  title: string;
+  strokes: DrawingStroke[];
+  showBorder: boolean;
+  showGrid: boolean;
 }
 
 export interface FreeformGraphElement extends FreeformElementBase {
@@ -116,7 +151,8 @@ export type FreeformElement =
   | FreeformGraphElement
   | FreeformSquareGridElement
   | FreeformTableElement
-  | FreeformRuledLinesElement;
+  | FreeformRuledLinesElement
+  | FreeformDrawingElement;
 
 export interface ScratchSheetData {
   subtitle: string;

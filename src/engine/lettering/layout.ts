@@ -283,6 +283,155 @@ export function computeLetteringLayout(params: {
   };
 }
 
+/**
+ * Computes a lettering layout inside a bounded box (originX, originY, boxWidth, boxHeight),
+ * supporting per-line height & width variations (`lineStyles`), horizontal alignment
+ * ('left' | 'center' | 'right'), and vertical alignment ('top' | 'middle' | 'bottom').
+ */
+export function computeVariedLetteringBoxLayout(params: {
+  text: string;
+  originXMm: number;
+  originYMm: number;
+  boxWidthMm: number;
+  boxHeightMm: number;
+  padMm: number;
+  align: 'left' | 'center' | 'right';
+  verticalAlign?: 'top' | 'middle' | 'bottom';
+  baseStyle: LetteringStyleSpec;
+  lineStyles?: { heightMm: number; widthMm: number; underline?: boolean }[];
+}): LetteringLayoutResult {
+  const {
+    text,
+    originXMm,
+    originYMm,
+    boxWidthMm,
+    boxHeightMm,
+    padMm,
+    align,
+    verticalAlign = 'middle',
+    baseStyle,
+    lineStyles,
+  } = params;
+
+  const innerWMm = Math.max(10, boxWidthMm - padMm * 2);
+  const anchorXMm =
+    align === 'center'
+      ? originXMm + boxWidthMm / 2
+      : align === 'right'
+        ? originXMm + boxWidthMm - padMm
+        : originXMm + padMm;
+
+  const hasOverrides = Boolean(lineStyles && lineStyles.length > 0);
+  if (!hasOverrides) {
+    const prelim = computeLetteringLayout({
+      text,
+      xMm: anchorXMm,
+      yTopMm: 0,
+      maxWidthMm: innerWMm,
+      align,
+      style: baseStyle,
+    });
+    const startYMm =
+      verticalAlign === 'bottom'
+        ? originYMm + Math.max(padMm, boxHeightMm - padMm - prelim.totalHeightMm)
+        : verticalAlign === 'middle'
+          ? originYMm + Math.max(padMm, (boxHeightMm - prelim.totalHeightMm) / 2)
+          : originYMm + padMm;
+    return computeLetteringLayout({
+      text,
+      xMm: anchorXMm,
+      yTopMm: startYMm,
+      maxWidthMm: innerWMm,
+      align,
+      style: baseStyle,
+    });
+  }
+
+  // Split by explicit user newlines so each line can carry its own height/width override
+  const rawParagraphs = (text || 'TEXT').split(/\r?\n/);
+  const subLayouts: LetteringLayoutResult[] = [];
+  let stackedH = 0;
+
+  rawParagraphs.forEach((para, idx) => {
+    const ov = lineStyles?.[idx];
+    const lineH = ov ? Math.max(2, Math.min(30, ov.heightMm)) : baseStyle.letterHeightMm;
+    const lineW = ov ? Math.max(1.5, Math.min(25, ov.widthMm)) : baseStyle.letterWidthMm;
+    const lineStyle: LetteringStyleSpec = {
+      ...baseStyle,
+      letterHeightMm: lineH,
+      letterWidthMm: lineW,
+      underline: ov?.underline ?? baseStyle.underline,
+      strokeWidthMm: Math.max(0.22, lineH * 0.04),
+    };
+    const sub = computeLetteringLayout({
+      text: para.trim() || ' ',
+      xMm: anchorXMm,
+      yTopMm: stackedH,
+      maxWidthMm: innerWMm,
+      align,
+      style: lineStyle,
+    });
+    subLayouts.push(sub);
+    stackedH += Math.max(lineH, sub.totalHeightMm) + baseStyle.lineSpacingMm;
+  });
+
+  const contentH = Math.max(0, stackedH - baseStyle.lineSpacingMm);
+  const yOffset =
+    verticalAlign === 'bottom'
+      ? originYMm + Math.max(padMm, boxHeightMm - padMm - contentH)
+      : verticalAlign === 'middle'
+        ? originYMm + Math.max(padMm, (boxHeightMm - contentH) / 2)
+        : originYMm + padMm;
+
+  const allLines: PositionedLine[] = [];
+  let maxW = 0;
+
+  for (const sub of subLayouts) {
+    maxW = Math.max(maxW, sub.maxWidthMm);
+    for (const line of sub.lines) {
+      const shiftedGlyphs: PositionedGlyph[] = line.glyphs.map((g) => {
+        const polys = g.polylines.map((poly) =>
+          poly.map(([px, py]): Point2D => [px, py + yOffset])
+        );
+        return {
+          ...g,
+          yTopMm: g.yTopMm + yOffset,
+          baselineMm: g.baselineMm + yOffset,
+          polylines: polys,
+          svgPathD: polylinesToSvgPath(polys, 2),
+        };
+      });
+      const shiftedPolys = line.polylines.map((poly) =>
+        poly.map(([px, py]): Point2D => [px, py + yOffset])
+      );
+      allLines.push({
+        ...line,
+        yTopMm: line.yTopMm + yOffset,
+        baselineMm: line.baselineMm + yOffset,
+        glyphs: shiftedGlyphs,
+        polylines: shiftedPolys,
+        svgPathD: polylinesToSvgPath(shiftedPolys, 2),
+        underline: line.underline
+          ? {
+              x1: line.underline.x1,
+              y1: line.underline.y1 + yOffset,
+              x2: line.underline.x2,
+              y2: line.underline.y2 + yOffset,
+            }
+          : undefined,
+      });
+    }
+  }
+
+  return {
+    lines: allLines,
+    totalHeightMm: contentH,
+    maxWidthMm: maxW,
+    strokeWidthMm: baseStyle.strokeWidthMm,
+    style: baseStyle,
+  };
+}
+
 export interface FrontPageGeometry {
   border: { x: number; y: number; width: number; height: number };
   titleLayout: LetteringLayoutResult;

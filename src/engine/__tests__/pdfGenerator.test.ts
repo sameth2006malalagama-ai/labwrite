@@ -322,4 +322,50 @@ describe('Light-Grey Handwritten A4 Guide PDF Generator (pdf-lib)', () => {
     const loaded = await PDFDocument.load(pdf);
     expect(loaded.getPageCount()).toBeGreaterThanOrEqual(1);
   });
+
+  it('exports custom border styles/margins, freeform drawings, and per-line letter size variations', async () => {
+    const report = buildReport();
+    const scratchSec = createEmptySection('scratch', 'Drawing & Varied Text', false);
+    const letterBox = createFreeformElement('lettering-box', 0);
+    if (letterBox.kind === 'lettering-box') {
+      letterBox.text = 'BIG TITLE\nSMALL SUBTITLE';
+      letterBox.lineStyles = [
+        { heightMm: 10, widthMm: 8, underline: true },
+        { heightMm: 4, widthMm: 3, underline: false },
+      ];
+      letterBox.showTextInPdf = true;
+    }
+    const drawEl = createFreeformElement('drawing', 1);
+    if (drawEl.kind === 'drawing') {
+      drawEl.strokes = [
+        { id: 's1', tool: 'arrow', points: [[0.1, 0.5], [0.8, 0.5]], strokeWidthMm: 0.5 },
+        { id: 's2', tool: 'rect', points: [[0.2, 0.2], [0.5, 0.4]], strokeWidthMm: 0.4 },
+        { id: 's3', tool: 'ellipse', points: [[0.6, 0.2], [0.9, 0.4]], strokeWidthMm: 0.4 },
+      ];
+    }
+    if (scratchSec.type === 'scratch') {
+      scratchSec.pageLayout = {
+        ...getDefaultPageLayout('scratch'),
+        borders: { top: true, right: true, bottom: true, left: true },
+        borderTopMm: 10,
+        borderRightMm: 10,
+        borderBottomMm: 10,
+        borderLeftMm: 22,
+        borderWidthMm: 0.8,
+        borderStyle: 'double',
+        sheetPattern: 'blank',
+      };
+      scratchSec.data.canvasElements = [letterBox, drawEl];
+    }
+    report.sections.push(scratchSec);
+
+    const pdf = await generateLabReportPdf(report, {
+      scope: 'selected',
+      selectedSectionIds: [scratchSec.id],
+      visibilityMode: 'normal',
+    });
+    const loaded = await PDFDocument.load(pdf);
+    expect(loaded.getPageCount()).toBe(1);
+    expect(pdf.byteLength).toBeGreaterThan(2000);
+  });
 });

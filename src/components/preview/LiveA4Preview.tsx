@@ -350,25 +350,42 @@ export const LiveA4Preview: React.FC<LiveA4PreviewProps> = ({
               >
                 <rect x={0} y={0} width={A4_WIDTH_MM} height={A4_HEIGHT_MM} fill="#ffffff" />
 
-                {/* Individual Cover Border Edges (Top / Right / Bottom / Left) */}
+                {/* Individual Cover Border Edges (Top / Right / Bottom / Left) with Custom Margin, Width & Style */}
                 {(() => {
-                  const fpBorders = currentSection.pageLayout?.borders ?? {
+                  const fpLayout = currentSection.pageLayout;
+                  const fpBorders = fpLayout?.borders ?? {
                     top: true,
                     right: true,
                     bottom: true,
                     left: true,
                   };
                   const bStroke = frontPageMode === 'reference' ? '#0f172a' : css.border;
-                  const bx1 = frontGeom.border.x;
-                  const bx2 = frontGeom.border.x + frontGeom.border.width;
-                  const by1 = frontGeom.border.y;
-                  const by2 = frontGeom.border.y + frontGeom.border.height;
+                  const bLeft = fpLayout?.borderLeftMm ?? frontGeom.border.x;
+                  const bTop = fpLayout?.borderTopMm ?? frontGeom.border.y;
+                  const bRight = fpLayout?.borderRightMm ?? (A4_WIDTH_MM - (frontGeom.border.x + frontGeom.border.width));
+                  const bBottom = fpLayout?.borderBottomMm ?? (A4_HEIGHT_MM - (frontGeom.border.y + frontGeom.border.height));
+                  const bx1 = bLeft;
+                  const bx2 = A4_WIDTH_MM - bRight;
+                  const by1 = bTop;
+                  const by2 = A4_HEIGHT_MM - bBottom;
+                  const bWidth = fpLayout?.borderWidthMm ?? 0.4;
+                  const bStyle = fpLayout?.borderStyle ?? 'solid';
+                  const dash = bStyle === 'dashed' ? '3,2' : undefined;
+                  const innerGap = 1.4;
                   return (
-                    <g stroke={bStroke} strokeWidth={0.38}>
+                    <g stroke={bStroke} strokeWidth={bWidth} strokeDasharray={dash}>
                       {fpBorders.top && <line x1={bx1} y1={by1} x2={bx2} y2={by1} />}
                       {fpBorders.right && <line x1={bx2} y1={by1} x2={bx2} y2={by2} />}
                       {fpBorders.bottom && <line x1={bx1} y1={by2} x2={bx2} y2={by2} />}
                       {fpBorders.left && <line x1={bx1} y1={by1} x2={bx1} y2={by2} />}
+                      {bStyle === 'double' && (
+                        <g strokeWidth={Math.max(0.2, bWidth * 0.65)}>
+                          {fpBorders.top && <line x1={bx1 + innerGap} y1={by1 + innerGap} x2={bx2 - innerGap} y2={by1 + innerGap} />}
+                          {fpBorders.right && <line x1={bx2 - innerGap} y1={by1 + innerGap} x2={bx2 - innerGap} y2={by2 - innerGap} />}
+                          {fpBorders.bottom && <line x1={bx1 + innerGap} y1={by2 - innerGap} x2={bx2 - innerGap} y2={by2 - innerGap} />}
+                          {fpBorders.left && <line x1={bx1 + innerGap} y1={by1 + innerGap} x2={bx1 + innerGap} y2={by2 - innerGap} />}
+                        </g>
+                      )}
                     </g>
                   );
                 })()}
@@ -612,22 +629,33 @@ export const LiveA4Preview: React.FC<LiveA4PreviewProps> = ({
                   height: isFreeformSection ? `${pageHeightPx}px` : undefined,
                 }}
               >
-                {/* Optional Per-Edge Inside Page Borders */}
-                {(borders.top || borders.right || borders.bottom || borders.left) && (
-                  <div
-                    className="pointer-events-none absolute"
-                    style={{
-                      left: `${(BINDING_MARGIN_MM / A4_WIDTH_MM) * 100}%`,
-                      right: `${(STANDARD_MARGIN_MM / A4_WIDTH_MM) * 100}%`,
-                      top: `${((STANDARD_MARGIN_MM - 3) / A4_HEIGHT_MM) * 100}%`,
-                      bottom: `${(STANDARD_MARGIN_MM / A4_HEIGHT_MM) * 100}%`,
-                      borderTop: borders.top ? `1px solid ${css.border}` : 'none',
-                      borderRight: borders.right ? `1px solid ${css.border}` : 'none',
-                      borderBottom: borders.bottom ? `1px solid ${css.border}` : 'none',
-                      borderLeft: borders.left ? `1px solid ${css.border}` : 'none',
-                    }}
-                  />
-                )}
+                {/* Optional Per-Edge Inside Page Borders (Custom Margin, Thickness & Style) */}
+                {(borders.top || borders.right || borders.bottom || borders.left) && (() => {
+                  const bTop = insideLayout.borderTopMm ?? STANDARD_MARGIN_MM - 3;
+                  const bRight = insideLayout.borderRightMm ?? STANDARD_MARGIN_MM;
+                  const bBottom = insideLayout.borderBottomMm ?? STANDARD_MARGIN_MM;
+                  const bLeft = insideLayout.borderLeftMm ?? BINDING_MARGIN_MM;
+                  const bWidthPx = Math.max(1, (insideLayout.borderWidthMm ?? 0.4) * pxPerMm);
+                  const bStyle = insideLayout.borderStyle ?? 'solid';
+                  const cssStyle = bStyle === 'double' ? 'double' : bStyle;
+                  const effWidthPx = bStyle === 'double' ? Math.max(3, bWidthPx * 2.5) : bWidthPx;
+                  const bColor = isReferenceView ? '#0f172a' : css.border;
+                  return (
+                    <div
+                      className="pointer-events-none absolute"
+                      style={{
+                        left: `${(bLeft / A4_WIDTH_MM) * 100}%`,
+                        right: `${(bRight / A4_WIDTH_MM) * 100}%`,
+                        top: `${(bTop / A4_HEIGHT_MM) * 100}%`,
+                        bottom: `${(bBottom / A4_HEIGHT_MM) * 100}%`,
+                        borderTop: borders.top ? `${effWidthPx}px ${cssStyle} ${bColor}` : 'none',
+                        borderRight: borders.right ? `${effWidthPx}px ${cssStyle} ${bColor}` : 'none',
+                        borderBottom: borders.bottom ? `${effWidthPx}px ${cssStyle} ${bColor}` : 'none',
+                        borderLeft: borders.left ? `${effWidthPx}px ${cssStyle} ${bColor}` : 'none',
+                      }}
+                    />
+                  );
+                })()}
 
                 {/* Essential 20 mm Left Binding Margin Dashed Line */}
                 {!borders.left && (

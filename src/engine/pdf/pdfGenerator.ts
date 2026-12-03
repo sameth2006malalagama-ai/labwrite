@@ -15,6 +15,7 @@ import {
   GuideVisibilityMode,
   LabReport,
   PageBorderEdges,
+  PageBorderStyle,
   PageLayoutConfig,
   ReportSection,
 } from '../../types/report';
@@ -29,6 +30,7 @@ import {
   BINDING_MARGIN_MM,
   computeFrontPageGeometry,
   computeLetteringLayout,
+  computeVariedLetteringBoxLayout,
   FRONT_PAGE_DETAIL_STYLE,
   FRONT_PAGE_NAME_STYLE,
   FRONT_PAGE_TITLE_STYLE,
@@ -264,44 +266,65 @@ function drawPageBorderEdges(
   bounds: { x: number; y: number; width: number; height: number },
   edges: PageBorderEdges,
   color: ReturnType<typeof pdfGrey>,
-  thickness = 0.75
+  thickness = 0.75,
+  style: PageBorderStyle = 'solid'
 ) {
+  const drawFrame = (
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    t: number,
+    dashArray?: number[]
+  ) => {
+    if (edges.top) {
+      page.drawLine({
+        start: { x: mmX(x1), y: mmY(y1) },
+        end: { x: mmX(x2), y: mmY(y1) },
+        thickness: t,
+        color,
+        dashArray,
+      });
+    }
+    if (edges.right) {
+      page.drawLine({
+        start: { x: mmX(x2), y: mmY(y1) },
+        end: { x: mmX(x2), y: mmY(y2) },
+        thickness: t,
+        color,
+        dashArray,
+      });
+    }
+    if (edges.bottom) {
+      page.drawLine({
+        start: { x: mmX(x1), y: mmY(y2) },
+        end: { x: mmX(x2), y: mmY(y2) },
+        thickness: t,
+        color,
+        dashArray,
+      });
+    }
+    if (edges.left) {
+      page.drawLine({
+        start: { x: mmX(x1), y: mmY(y1) },
+        end: { x: mmX(x1), y: mmY(y2) },
+        thickness: t,
+        color,
+        dashArray,
+      });
+    }
+  };
+
   const x1 = bounds.x;
   const x2 = bounds.x + bounds.width;
   const y1 = bounds.y;
   const y2 = bounds.y + bounds.height;
+  const dash = style === 'dashed' ? [4, 2.5] : undefined;
+  drawFrame(x1, y1, x2, y2, thickness, dash);
 
-  if (edges.top) {
-    page.drawLine({
-      start: { x: mmX(x1), y: mmY(y1) },
-      end: { x: mmX(x2), y: mmY(y1) },
-      thickness,
-      color,
-    });
-  }
-  if (edges.right) {
-    page.drawLine({
-      start: { x: mmX(x2), y: mmY(y1) },
-      end: { x: mmX(x2), y: mmY(y2) },
-      thickness,
-      color,
-    });
-  }
-  if (edges.bottom) {
-    page.drawLine({
-      start: { x: mmX(x1), y: mmY(y2) },
-      end: { x: mmX(x2), y: mmY(y2) },
-      thickness,
-      color,
-    });
-  }
-  if (edges.left) {
-    page.drawLine({
-      start: { x: mmX(x1), y: mmY(y1) },
-      end: { x: mmX(x1), y: mmY(y2) },
-      thickness,
-      color,
-    });
+  if (style === 'double') {
+    const gap = 1.4;
+    drawFrame(x1 + gap, y1 + gap, x2 - gap, y2 - gap, Math.max(0.35, thickness * 0.65));
   }
 }
 
@@ -340,14 +363,32 @@ function renderFrontPageHandwritingGuide(
   const annotColor = pdfGrey(palette.annotationLum);
   const secondaryColor = pdfGrey(palette.secondaryGuideLum);
 
-  // 1. Individual front-page border edges (each edge independently toggleable)
-  const fpBorders: PageBorderEdges = section?.pageLayout?.borders ?? {
+  // 1. Individual front-page border edges (custom margins, width & style)
+  const fpLayout = section?.pageLayout;
+  const fpBorders: PageBorderEdges = fpLayout?.borders ?? {
     top: true,
     right: true,
     bottom: true,
     left: true,
   };
-  drawPageBorderEdges(page, geom.border, fpBorders, borderColor, 0.75);
+  const bLeft = fpLayout?.borderLeftMm ?? geom.border.x;
+  const bTop = fpLayout?.borderTopMm ?? geom.border.y;
+  const bRight = fpLayout?.borderRightMm ?? (A4_WIDTH_MM - (geom.border.x + geom.border.width));
+  const bBottom = fpLayout?.borderBottomMm ?? (A4_HEIGHT_MM - (geom.border.y + geom.border.height));
+  const bThicknessPt = (fpLayout?.borderWidthMm ?? 0.4) * MM_TO_PT;
+  drawPageBorderEdges(
+    page,
+    {
+      x: bLeft,
+      y: bTop,
+      width: Math.max(20, A4_WIDTH_MM - bLeft - bRight),
+      height: Math.max(20, A4_HEIGHT_MM - bTop - bBottom),
+    },
+    fpBorders,
+    borderColor,
+    Math.max(0.4, bThicknessPt),
+    fpLayout?.borderStyle ?? 'solid'
+  );
 
   // 2. Optional margin & center-axis construction annotations
   if (showAnnotations) {
@@ -522,19 +563,25 @@ class LightGreySheetBuilder {
     this.cursorYMm = CONTENT_TOP_MM;
     this.currentLayout = layout;
 
-    // Optional per-edge page border (Top / Right / Bottom / Left)
+    // Optional per-edge page border (custom margins, width & style)
     if (layout?.borders) {
+      const bLeft = layout.borderLeftMm ?? CONTENT_LEFT_MM;
+      const bTop = layout.borderTopMm ?? CONTENT_TOP_MM - 3;
+      const bRight = layout.borderRightMm ?? CONTENT_RIGHT_MM;
+      const bBottom = layout.borderBottomMm ?? CONTENT_BOTTOM_MM;
+      const bThicknessPt = (layout.borderWidthMm ?? 0.4) * MM_TO_PT;
       drawPageBorderEdges(
         this.page,
         {
-          x: CONTENT_LEFT_MM,
-          y: CONTENT_TOP_MM - 3,
-          width: CONTENT_WIDTH_MM,
-          height: A4_HEIGHT_MM - CONTENT_TOP_MM - CONTENT_BOTTOM_MM + 3,
+          x: bLeft,
+          y: bTop,
+          width: Math.max(20, A4_WIDTH_MM - bLeft - bRight),
+          height: Math.max(20, A4_HEIGHT_MM - bTop - bBottom),
         },
         layout.borders,
         pdfGrey(this.palette.borderLum),
-        0.6
+        Math.max(0.4, bThicknessPt),
+        layout.borderStyle ?? 'solid'
       );
     }
 
@@ -1271,37 +1318,17 @@ class LightGreySheetBuilder {
             underline: el.underline,
           };
 
-          const innerWMm = Math.max(10, el.widthMm - padMm * 2);
-          const anchorXMm =
-            el.align === 'center'
-              ? el.xMm + el.widthMm / 2
-              : el.align === 'right'
-                ? el.xMm + el.widthMm - padMm
-                : el.xMm + padMm;
-
-          const prelim = computeLetteringLayout({
+          const layout = computeVariedLetteringBoxLayout({
             text: (el.text || 'TEXT').toUpperCase(),
-            xMm: anchorXMm,
-            yTopMm: 0,
-            maxWidthMm: innerWMm,
+            originXMm: el.xMm,
+            originYMm: el.yMm,
+            boxWidthMm: el.widthMm,
+            boxHeightMm: el.heightMm,
+            padMm,
             align: el.align,
-            style,
-          });
-          const vAlign = el.verticalAlign ?? 'middle';
-          const startYMm =
-            vAlign === 'bottom'
-              ? el.yMm + Math.max(padMm, el.heightMm - padMm - prelim.totalHeightMm)
-              : vAlign === 'middle'
-                ? el.yMm + Math.max(padMm, (el.heightMm - prelim.totalHeightMm) / 2)
-                : el.yMm + padMm;
-
-          const layout = computeLetteringLayout({
-            text: (el.text || 'TEXT').toUpperCase(),
-            xMm: anchorXMm,
-            yTopMm: startYMm,
-            maxWidthMm: innerWMm,
-            align: el.align,
-            style,
+            verticalAlign: el.verticalAlign ?? 'middle',
+            baseStyle: style,
+            lineStyles: el.lineStyles,
           });
 
           for (const line of layout.lines) {
@@ -1560,6 +1587,138 @@ class LightGreySheetBuilder {
               thickness: 0.45,
               color: primaryCol,
             });
+          }
+          break;
+        }
+
+        case 'drawing': {
+          if (this.showPrompts && el.title.trim()) {
+            const tp = pt(el.xMm, el.yMm - 2);
+            this.page.drawText(sanitizePdfText(el.title), {
+              x: tp.x,
+              y: tp.y,
+              size: 7.5,
+              font: this.fonts.regular,
+              color: annotCol,
+              rotate: rotDeg ? degrees(-rotDeg) : undefined,
+            });
+          }
+
+          if (el.showGrid) {
+            for (let gx = 0; gx <= el.widthMm; gx += 5) {
+              const isMajor = gx % 25 === 0;
+              this.page.drawLine({
+                start: pt(el.xMm + gx, el.yMm),
+                end: pt(el.xMm + gx, el.yMm + el.heightMm),
+                thickness: isMajor ? 0.35 : 0.16,
+                color: isMajor ? secondaryCol : minorCol,
+              });
+            }
+            for (let gy = 0; gy <= el.heightMm; gy += 5) {
+              const isMajor = gy % 25 === 0;
+              this.page.drawLine({
+                start: pt(el.xMm, el.yMm + gy),
+                end: pt(el.xMm + el.widthMm, el.yMm + gy),
+                thickness: isMajor ? 0.35 : 0.16,
+                color: isMajor ? secondaryCol : minorCol,
+              });
+            }
+          }
+
+          if (el.showBorder) {
+            drawRotRect(el.xMm, el.yMm, el.widthMm, el.heightMm, borderCol, 0.7);
+          }
+
+          for (const s of el.strokes) {
+            if (s.points.length < 2) continue;
+            const swPt = Math.max(0.4, s.strokeWidthMm * MM_TO_PT);
+            const dash = s.dashed ? [3, 2] : undefined;
+            const p0 = s.points[0];
+            const pLast = s.points[s.points.length - 1];
+            const x1 = el.xMm + p0[0] * el.widthMm;
+            const y1 = el.yMm + p0[1] * el.heightMm;
+            const x2 = el.xMm + pLast[0] * el.widthMm;
+            const y2 = el.yMm + pLast[1] * el.heightMm;
+
+            if (s.tool === 'pen') {
+              for (let i = 0; i < s.points.length - 1; i++) {
+                const a = s.points[i];
+                const b = s.points[i + 1];
+                this.page.drawLine({
+                  start: pt(el.xMm + a[0] * el.widthMm, el.yMm + a[1] * el.heightMm),
+                  end: pt(el.xMm + b[0] * el.widthMm, el.yMm + b[1] * el.heightMm),
+                  thickness: swPt,
+                  color: borderCol,
+                  dashArray: dash,
+                  lineCap: LineCapStyle.Round,
+                });
+              }
+            } else if (s.tool === 'line') {
+              this.page.drawLine({
+                start: pt(x1, y1),
+                end: pt(x2, y2),
+                thickness: swPt,
+                color: borderCol,
+                dashArray: dash,
+                lineCap: LineCapStyle.Round,
+              });
+            } else if (s.tool === 'arrow') {
+              this.page.drawLine({
+                start: pt(x1, y1),
+                end: pt(x2, y2),
+                thickness: swPt,
+                color: borderCol,
+                dashArray: dash,
+                lineCap: LineCapStyle.Round,
+              });
+              const angle = Math.atan2(y2 - y1, x2 - x1);
+              const headLen = Math.max(2.5, s.strokeWidthMm * 5.5);
+              const ax1 = x2 - headLen * Math.cos(angle - Math.PI / 6);
+              const ay1 = y2 - headLen * Math.sin(angle - Math.PI / 6);
+              const ax2 = x2 - headLen * Math.cos(angle + Math.PI / 6);
+              const ay2 = y2 - headLen * Math.sin(angle + Math.PI / 6);
+              this.page.drawLine({
+                start: pt(ax1, ay1),
+                end: pt(x2, y2),
+                thickness: swPt,
+                color: borderCol,
+                lineCap: LineCapStyle.Round,
+              });
+              this.page.drawLine({
+                start: pt(ax2, ay2),
+                end: pt(x2, y2),
+                thickness: swPt,
+                color: borderCol,
+                lineCap: LineCapStyle.Round,
+              });
+            } else if (s.tool === 'rect') {
+              drawRotRect(
+                Math.min(x1, x2),
+                Math.min(y1, y2),
+                Math.abs(x2 - x1),
+                Math.abs(y2 - y1),
+                borderCol,
+                swPt
+              );
+            } else if (s.tool === 'ellipse') {
+              const ecx = (x1 + x2) / 2;
+              const ecy = (y1 + y2) / 2;
+              const erx = Math.abs(x2 - x1) / 2;
+              const ery = Math.abs(y2 - y1) / 2;
+              const steps = 36;
+              for (let i = 0; i < steps; i++) {
+                const a1 = (i / steps) * Math.PI * 2;
+                const a2 = ((i + 1) / steps) * Math.PI * 2;
+                this.page.drawLine({
+                  start: pt(ecx + erx * Math.cos(a1), ecy + ery * Math.sin(a1)),
+                  end: pt(ecx + erx * Math.cos(a2), ecy + ery * Math.sin(a2)),
+                  thickness: swPt,
+                  color: borderCol,
+                  dashArray: dash,
+                  lineCap: LineCapStyle.Round,
+                });
+              }
+            }
           }
           break;
         }

@@ -4,12 +4,13 @@ import { FreeformElement } from '../../types/report';
 import {
   A4_HEIGHT_MM,
   A4_WIDTH_MM,
-  computeLetteringLayout,
+  computeVariedLetteringBoxLayout,
   LetteringStyleSpec,
 } from '../../engine/lettering/layout';
 import { SvgLettering } from '../../engine/lettering/svgRenderer';
 import { GreyGuidePalette } from '../../engine/pdf/greyPalette';
 import { getMergeAt } from '../../utils/tableMerges';
+import { renderSvgDrawingStroke } from '../editor/sections/DrawingPadEditor';
 
 interface FreeformCanvasOverlayProps {
   elements: FreeformElement[];
@@ -242,35 +243,17 @@ export const FreeformCanvasOverlay: React.FC<FreeformCanvasOverlayProps> = ({
                   underline: el.underline,
                 };
                 const padMm = el.showOuterBox ? 2.5 : 0;
-                const innerWMm = Math.max(10, el.widthMm - padMm * 2);
-                const anchorXMm =
-                  el.align === 'center'
-                    ? el.widthMm / 2
-                    : el.align === 'right'
-                      ? el.widthMm - padMm
-                      : padMm;
-                const prelim = computeLetteringLayout({
+                const layout = computeVariedLetteringBoxLayout({
                   text: (el.text || 'TEXT').toUpperCase(),
-                  xMm: anchorXMm,
-                  yTopMm: 0,
-                  maxWidthMm: innerWMm,
+                  originXMm: 0,
+                  originYMm: 0,
+                  boxWidthMm: el.widthMm,
+                  boxHeightMm: el.heightMm,
+                  padMm,
                   align: el.align,
-                  style,
-                });
-                const vAlign = el.verticalAlign ?? 'middle';
-                const startYMm =
-                  vAlign === 'bottom'
-                    ? Math.max(padMm, el.heightMm - padMm - prelim.totalHeightMm)
-                    : vAlign === 'middle'
-                      ? Math.max(padMm, (el.heightMm - prelim.totalHeightMm) / 2)
-                      : padMm;
-                const layout = computeLetteringLayout({
-                  text: (el.text || 'TEXT').toUpperCase(),
-                  xMm: anchorXMm,
-                  yTopMm: startYMm,
-                  maxWidthMm: innerWMm,
-                  align: el.align,
-                  style,
+                  verticalAlign: el.verticalAlign ?? 'middle',
+                  baseStyle: style,
+                  lineStyles: el.lineStyles,
                 });
                 const renderLetters = isReferenceView || el.showTextInPdf;
                 return (
@@ -668,6 +651,68 @@ export const FreeformCanvasOverlay: React.FC<FreeformCanvasOverlayProps> = ({
                   </g>
                 );
               })()}
+
+              {el.kind === 'drawing' && (
+                <g>
+                  {(showAnnotations || isReferenceView) && el.title && (
+                    <text
+                      x={0}
+                      y={-1.8}
+                      fontSize={2.8}
+                      fontWeight={600}
+                      fill={textColor}
+                      fontFamily="Inter, sans-serif"
+                    >
+                      {el.title}
+                    </text>
+                  )}
+                  {el.showGrid && (
+                    <g>
+                      {Array.from({ length: Math.floor(el.widthMm / 5) + 1 }).map((_, i) => (
+                        <line
+                          key={`dv-${i}`}
+                          x1={i * 5}
+                          y1={0}
+                          x2={i * 5}
+                          y2={el.heightMm}
+                          stroke={strokeMinor}
+                          strokeWidth={i % 5 === 0 ? 0.25 : 0.12}
+                        />
+                      ))}
+                      {Array.from({ length: Math.floor(el.heightMm / 5) + 1 }).map((_, j) => (
+                        <line
+                          key={`dh-${j}`}
+                          x1={0}
+                          y1={j * 5}
+                          x2={el.widthMm}
+                          y2={j * 5}
+                          stroke={strokeMinor}
+                          strokeWidth={j % 5 === 0 ? 0.25 : 0.12}
+                        />
+                      ))}
+                    </g>
+                  )}
+                  {el.showBorder && (
+                    <rect
+                      x={0}
+                      y={0}
+                      width={el.widthMm}
+                      height={el.heightMm}
+                      fill="none"
+                      stroke={strokeBorder}
+                      strokeWidth={0.35}
+                    />
+                  )}
+                  {el.strokes.map((s) =>
+                    renderSvgDrawingStroke(
+                      s,
+                      el.widthMm,
+                      el.heightMm,
+                      isReferenceView ? '#0f172a' : strokeBorder
+                    )
+                  )}
+                </g>
+              )}
             </svg>
 
             {/* Bottom-right Resize Handle */}
