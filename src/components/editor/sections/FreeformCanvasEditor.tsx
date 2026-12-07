@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+Here is the full updated FreeformCanvasEditor.tsx with the draft-friendly NumField and 0 minimum allowed on Word Gap (mm):
+import React, { useEffect, useState } from 'react';
 import {
   AlignLeft,
   Columns,
@@ -405,23 +406,53 @@ const NumField: React.FC<{
   max: number;
   step?: number;
   onChange: (v: number) => void;
-}> = ({ label, value, min, max, step = 1, onChange }) => (
-  <label className="block space-y-0.5">
-    <span className="block text-[10px] font-semibold text-slate-500">{label}</span>
-    <input
-      type="number"
-      min={min}
-      max={max}
-      step={step}
-      value={Number.isFinite(value) ? Number(value.toFixed(1)) : min}
-      onChange={(e) => {
-        const parsed = parseFloat(e.target.value);
-        if (!Number.isNaN(parsed)) onChange(parsed);
-      }}
-      className="w-full px-2 py-1 text-xs font-mono border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-sky-600"
-    />
-  </label>
-);
+}> = ({ label, value, min, max, step = 1, onChange }) => {
+  const formatted = Number.isFinite(value) ? String(Number(value.toFixed(1))) : String(min);
+  const [draft, setDraft] = useState<string>(formatted);
+  const [focused, setFocused] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!focused) {
+      setDraft(formatted);
+    }
+  }, [formatted, focused]);
+
+  return (
+    <label className="block space-y-0.5">
+      <span className="block text-[10px] font-semibold text-slate-500">{label}</span>
+      <input
+        type="number"
+        min={min}
+        max={max}
+        step={step}
+        value={focused ? draft : formatted}
+        onFocus={() => {
+          setFocused(true);
+          setDraft(formatted);
+        }}
+        onChange={(e) => {
+          const raw = e.target.value;
+          setDraft(raw);
+          const parsed = parseFloat(raw);
+          if (!Number.isNaN(parsed)) onChange(parsed);
+        }}
+        onBlur={() => {
+          setFocused(false);
+          const parsed = parseFloat(draft);
+          if (Number.isNaN(parsed)) {
+            onChange(min);
+            setDraft(String(min));
+          } else {
+            const clamped = Math.max(min, Math.min(max, parsed));
+            onChange(clamped);
+            setDraft(String(Number(clamped.toFixed(1))));
+          }
+        }}
+        className="w-full px-2 py-1 text-xs font-mono border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-sky-600"
+      />
+    </label>
+  );
+};
 
 const LETTER_SIZE_PRESETS = [
   { label: '10×8 Title', h: 10, w: 8 },
@@ -467,198 +498,198 @@ const LetteringBoxFields: React.FC<{
   };
 
   return (
-  <div className="space-y-2.5 pt-2 border-t border-slate-100">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className="text-[11px] font-semibold text-slate-700">
-        Lettering Text (press Enter for multi-line height/width variations)
-      </span>
-      <div className="flex flex-wrap items-center gap-1">
-        {LETTER_SIZE_PRESETS.map((p) => (
-          <button
-            key={p.label}
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onUpdate({ letterHeightMm: p.h, letterWidthMm: p.w });
-            }}
-            className="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-sky-100 text-[10px] font-mono text-slate-700 hover:text-sky-900 transition-colors"
-          >
-            {p.label}
-          </button>
-        ))}
-      </div>
-    </div>
-    <textarea
-      rows={2}
-      value={el.text}
-      onChange={(e) => onUpdate({ text: e.target.value })}
-      placeholder="e.g., FREE BODY DIAGRAM"
-      className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg focus:outline-none focus:border-sky-600"
-    />
-
-    <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
-      <NumField
-        label="Letter H (mm)"
-        value={el.letterHeightMm}
-        min={2.5}
-        max={25}
-        step={0.5}
-        onChange={(v) => onUpdate({ letterHeightMm: Math.max(2.5, Math.min(25, v)) })}
-      />
-      <NumField
-        label="Letter W (mm)"
-        value={el.letterWidthMm}
-        min={2}
-        max={20}
-        step={0.5}
-        onChange={(v) => onUpdate({ letterWidthMm: Math.max(2, Math.min(20, v)) })}
-      />
-      <NumField
-        label="Char Gap (mm)"
-        value={el.letterSpacingMm}
-        min={0.5}
-        max={5}
-        step={0.5}
-        onChange={(v) => onUpdate({ letterSpacingMm: Math.max(0.5, Math.min(5, v)) })}
-      />
-      <NumField
-        label="Word Gap (mm)"
-        value={el.wordSpacingMm}
-        min={1}
-        max={15}
-        step={0.5}
-        onChange={(v) => onUpdate({ wordSpacingMm: Math.max(1, Math.min(15, v)) })}
-      />
-      <label className="block space-y-0.5">
-        <span className="block text-[10px] font-semibold text-slate-500">H-Align</span>
-        <select
-          value={el.align}
-          onChange={(e) => onUpdate({ align: e.target.value as 'left' | 'center' | 'right' })}
-          className="w-full px-2 py-1 text-xs border border-slate-300 rounded-lg bg-white"
-        >
-          <option value="left">Left</option>
-          <option value="center">Center</option>
-          <option value="right">Right</option>
-        </select>
-      </label>
-      <label className="block space-y-0.5">
-        <span className="block text-[10px] font-semibold text-slate-500">V-Align</span>
-        <select
-          value={el.verticalAlign ?? 'middle'}
-          onChange={(e) =>
-            onUpdate({ verticalAlign: e.target.value as 'top' | 'middle' | 'bottom' })
-          }
-          className="w-full px-2 py-1 text-xs border border-slate-300 rounded-lg bg-white"
-        >
-          <option value="top">Top</option>
-          <option value="middle">Middle</option>
-          <option value="bottom">Bottom</option>
-        </select>
-      </label>
-    </div>
-
-    <div className="flex flex-wrap gap-3 pt-1">
-      <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-700 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={el.showLetterBoxes}
-          onChange={(e) => onUpdate({ showLetterBoxes: e.target.checked })}
-          className="rounded border-slate-300"
-        />
-        Individual Letter Boxes
-      </label>
-      <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-700 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={el.showOuterBox}
-          onChange={(e) => onUpdate({ showOuterBox: e.target.checked })}
-          className="rounded border-slate-300"
-        />
-        Outer Frame Box
-      </label>
-      <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-700 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={el.underline}
-          onChange={(e) => onUpdate({ underline: e.target.checked })}
-          className="rounded border-slate-300"
-        />
-        Underline (1 mm)
-      </label>
-      <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-700 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={el.showTextInPdf}
-          onChange={(e) => onUpdate({ showTextInPdf: e.target.checked })}
-          className="rounded border-slate-300"
-        />
-        Print Letters on PDF
-      </label>
-      <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-sky-800 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={hasLineStyles}
-          onChange={(e) => togglePerLineStyles(e.target.checked)}
-          className="rounded border-slate-300"
-        />
-        Per-Line Height &amp; Width Variations
-      </label>
-    </div>
-
-    {hasLineStyles && (
-      <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
-        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-          Line-by-Line Letter Height &amp; Width (mm)
-        </div>
-        {textLines.map((lineText, idx) => {
-          const ov = el.lineStyles?.[idx] ?? {
-            heightMm: el.letterHeightMm,
-            widthMm: el.letterWidthMm,
-            underline: el.underline,
-          };
-          return (
-            <div
-              key={idx}
-              className="grid grid-cols-12 gap-1.5 items-center text-[11px]"
+    <div className="space-y-2.5 pt-2 border-t border-slate-100">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold text-slate-700">
+          Lettering Text (press Enter for multi-line height/width variations)
+        </span>
+        <div className="flex flex-wrap items-center gap-1">
+          {LETTER_SIZE_PRESETS.map((p) => (
+            <button
+              key={p.label}
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onUpdate({ letterHeightMm: p.h, letterWidthMm: p.w });
+              }}
+              className="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-sky-100 text-[10px] font-mono text-slate-700 hover:text-sky-900 transition-colors"
             >
-              <span className="col-span-4 font-mono text-[10px] text-slate-600 truncate">
-                L{idx + 1}: {lineText || '(empty)'}
-              </span>
-              <div className="col-span-3">
-                <NumField
-                  label="H (mm)"
-                  value={ov.heightMm}
-                  min={2}
-                  max={25}
-                  step={0.5}
-                  onChange={(v) => updateLineStyle(idx, { heightMm: Math.max(2, Math.min(25, v)) })}
-                />
-              </div>
-              <div className="col-span-3">
-                <NumField
-                  label="W (mm)"
-                  value={ov.widthMm}
-                  min={1.5}
-                  max={20}
-                  step={0.5}
-                  onChange={(v) => updateLineStyle(idx, { widthMm: Math.max(1.5, Math.min(20, v)) })}
-                />
-              </div>
-              <label className="col-span-2 inline-flex items-center justify-end gap-1 text-[10px] text-slate-600 pt-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={ov.underline ?? el.underline}
-                  onChange={(e) => updateLineStyle(idx, { underline: e.target.checked })}
-                  className="rounded border-slate-300"
-                />
-                UL
-              </label>
-            </div>
-          );
-        })}
+              {p.label}
+            </button>
+          ))}
+        </div>
       </div>
-    )}
-  </div>
+      <textarea
+        rows={2}
+        value={el.text}
+        onChange={(e) => onUpdate({ text: e.target.value })}
+        placeholder="e.g., FREE BODY DIAGRAM"
+        className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg focus:outline-none focus:border-sky-600"
+      />
+
+      <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
+        <NumField
+          label="Letter H (mm)"
+          value={el.letterHeightMm}
+          min={2.5}
+          max={25}
+          step={0.5}
+          onChange={(v) => onUpdate({ letterHeightMm: Math.max(2.5, Math.min(25, v)) })}
+        />
+        <NumField
+          label="Letter W (mm)"
+          value={el.letterWidthMm}
+          min={2}
+          max={20}
+          step={0.5}
+          onChange={(v) => onUpdate({ letterWidthMm: Math.max(2, Math.min(20, v)) })}
+        />
+        <NumField
+          label="Char Gap (mm)"
+          value={el.letterSpacingMm}
+          min={0.5}
+          max={5}
+          step={0.5}
+          onChange={(v) => onUpdate({ letterSpacingMm: Math.max(0.5, Math.min(5, v)) })}
+        />
+        <NumField
+          label="Word Gap (mm)"
+          value={el.wordSpacingMm}
+          min={0}
+          max={15}
+          step={0.5}
+          onChange={(v) => onUpdate({ wordSpacingMm: Math.max(0, Math.min(15, v)) })}
+        />
+        <label className="block space-y-0.5">
+          <span className="block text-[10px] font-semibold text-slate-500">H-Align</span>
+          <select
+            value={el.align}
+            onChange={(e) => onUpdate({ align: e.target.value as 'left' | 'center' | 'right' })}
+            className="w-full px-2 py-1 text-xs border border-slate-300 rounded-lg bg-white"
+          >
+            <option value="left">Left</option>
+            <option value="center">Center</option>
+            <option value="right">Right</option>
+          </select>
+        </label>
+        <label className="block space-y-0.5">
+          <span className="block text-[10px] font-semibold text-slate-500">V-Align</span>
+          <select
+            value={el.verticalAlign ?? 'middle'}
+            onChange={(e) =>
+              onUpdate({ verticalAlign: e.target.value as 'top' | 'middle' | 'bottom' })
+            }
+            className="w-full px-2 py-1 text-xs border border-slate-300 rounded-lg bg-white"
+          >
+            <option value="top">Top</option>
+            <option value="middle">Middle</option>
+            <option value="bottom">Bottom</option>
+          </select>
+        </label>
+      </div>
+
+      <div className="flex flex-wrap gap-3 pt-1">
+        <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-700 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={el.showLetterBoxes}
+            onChange={(e) => onUpdate({ showLetterBoxes: e.target.checked })}
+            className="rounded border-slate-300"
+          />
+          Individual Letter Boxes
+        </label>
+        <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-700 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={el.showOuterBox}
+            onChange={(e) => onUpdate({ showOuterBox: e.target.checked })}
+            className="rounded border-slate-300"
+          />
+          Outer Frame Box
+        </label>
+        <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-700 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={el.underline}
+            onChange={(e) => onUpdate({ underline: e.target.checked })}
+            className="rounded border-slate-300"
+          />
+          Underline (1 mm)
+        </label>
+        <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-700 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={el.showTextInPdf}
+            onChange={(e) => onUpdate({ showTextInPdf: e.target.checked })}
+            className="rounded border-slate-300"
+          />
+          Print Letters on PDF
+        </label>
+        <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-sky-800 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={hasLineStyles}
+            onChange={(e) => togglePerLineStyles(e.target.checked)}
+            className="rounded border-slate-300"
+          />
+          Per-Line Height &amp; Width Variations
+        </label>
+      </div>
+
+      {hasLineStyles && (
+        <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Line-by-Line Letter Height &amp; Width (mm)
+          </div>
+          {textLines.map((lineText, idx) => {
+            const ov = el.lineStyles?.[idx] ?? {
+              heightMm: el.letterHeightMm,
+              widthMm: el.letterWidthMm,
+              underline: el.underline,
+            };
+            return (
+              <div
+                key={idx}
+                className="grid grid-cols-12 gap-1.5 items-center text-[11px]"
+              >
+                <span className="col-span-4 font-mono text-[10px] text-slate-600 truncate">
+                  L{idx + 1}: {lineText || '(empty)'}
+                </span>
+                <div className="col-span-3">
+                  <NumField
+                    label="H (mm)"
+                    value={ov.heightMm}
+                    min={2}
+                    max={25}
+                    step={0.5}
+                    onChange={(v) => updateLineStyle(idx, { heightMm: Math.max(2, Math.min(25, v)) })}
+                  />
+                </div>
+                <div className="col-span-3">
+                  <NumField
+                    label="W (mm)"
+                    value={ov.widthMm}
+                    min={1.5}
+                    max={20}
+                    step={0.5}
+                    onChange={(v) => updateLineStyle(idx, { widthMm: Math.max(1.5, Math.min(20, v)) })}
+                  />
+                </div>
+                <label className="col-span-2 inline-flex items-center justify-end gap-1 text-[10px] text-slate-600 pt-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={ov.underline ?? el.underline}
+                    onChange={(e) => updateLineStyle(idx, { underline: e.target.checked })}
+                    className="rounded border-slate-300"
+                  />
+                  UL
+                </label>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 };
 
@@ -1075,3 +1106,4 @@ const RuledLinesElementFields: React.FC<{
     </label>
   </div>
 );
+
