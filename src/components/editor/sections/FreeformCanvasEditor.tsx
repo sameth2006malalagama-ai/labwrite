@@ -1,4 +1,3 @@
-Here is the full updated FreeformCanvasEditor.tsx with the draft-friendly NumField and 0 minimum allowed on Word Gap (mm):
 import React, { useEffect, useState } from 'react';
 import {
   AlignLeft,
